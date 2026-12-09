@@ -1,0 +1,7 @@
+.venv/
+roms/
+out/
+*.dst
+__pycache__/
+cheats/*.bak
+cheats/*.before-pull

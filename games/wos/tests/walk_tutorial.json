@@ -1,0 +1,14 @@
+{
+  "description": "walk right for 45 steps up to the tutorial wall: same trajectory per game step",
+  "state": "states/nav.dst",
+  "frames": 150,
+  "inputs": [[5, 45, "RIGHT"]],
+  "watch": {"x": ["022A4EA0", "s32"]},
+  "relative": ["x"],
+  "count": {"limiter": "020067BC"},
+  "counter": "02296248",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 8,
+  "screenshots": [100]
+}

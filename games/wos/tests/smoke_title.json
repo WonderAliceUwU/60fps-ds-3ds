@@ -1,0 +1,10 @@
+{
+  "description": "bench smoke test: title screen, the limiter must stay at 30 fps",
+  "state": "states/title.dst",
+  "frames": 240,
+  "inputs": [],
+  "watch": {"G": ["02296248", "u32"]},
+  "count": {"limiter": "020067BC"},
+  "tolerance": 0.15,
+  "screenshots": [200]
+}
