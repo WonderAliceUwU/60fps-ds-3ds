@@ -1,0 +1,25 @@
+{
+ "state": "states/4.dst",
+ "watch": {
+  "z": [
+   "022A1A58",
+   "s32"
+  ]
+ },
+ "relative": [
+  "z"
+ ],
+ "count": {
+  "steps": "02000DF8"
+ },
+ "every": 4,
+ "description": "run (B) up from the town state",
+ "frames": 90,
+ "inputs": [
+  [
+   2,
+   40,
+   "UP+B"
+  ]
+ ]
+}

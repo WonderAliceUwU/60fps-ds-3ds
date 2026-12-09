@@ -1,0 +1,22 @@
+{
+  "name": "Pokemon Platinum",
+  "rom": "roms/Pokemon Platinum.nds",
+  "gameid": "CPUE D074D1B3",
+  "folder": "60 FPS",
+  "status": "wip",
+  "summary": "Runs the game at 60 fps instead of 30.",
+  "travel": [
+    {
+      "addr": "02000DC8",
+      "on": "E006",
+      "off": "D106",
+      "size": 2,
+      "what": "main loop: skip the extra VBlank wait (2x game speed)"
+    }
+  ],
+  "guard": [
+    "02000DF8",
+    "F0096325"
+  ],
+  "blocks": true
+}

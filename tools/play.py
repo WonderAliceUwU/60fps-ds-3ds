@@ -9,7 +9,14 @@ F1..F9          save state N to states/N.dst (cheats off) or N-patch.dst (cheats
 Shift+F1..F9    load state N
 F10             toggle the cheats in codes.txt
 F11             start / stop recording keys (saved in recordings/)
+F12             toggle travel mode (game.json "travel": e.g. limiter off = 2x game speed)
 Tab (hold)      fast forward
+
+Options:  --save <file.sav>  import a raw battery save (e.g. pulled from the Retroid) and reset
+          --travel           start with travel mode on
+
+Travel mode is for getting somewhere fast. Its pokes are undone (game.json "off" values) right before
+F1..F9 saves, so states saved while travelling are still clean.
 Esc             quit
 
 States (stored as states/N.dst.xz) used for measuring must be saved with cheats OFF: code patches stay in RAM
@@ -45,6 +52,15 @@ def main():
     gdir = os.path.abspath(sys.argv[1])
     g = load_game(gdir)
     emu = Emu(os.path.join(ROOT, g["rom"]))
+    args = sys.argv[2:]
+    if "--save" in args:
+        sav = args[args.index("--save") + 1]
+        if not emu.e.backup.import_file(os.path.abspath(sav)):
+            raise SystemExit(f"could not import {sav}")
+        emu.e.reset()
+    travel_pokes = [(int(t["addr"], 16), int(t["on"], 16), int(t["off"], 16), t.get("size", 4))
+                    for t in g.get("travel", [])]
+    travel = "--travel" in args and bool(travel_pokes)
     codes_path = os.path.join(gdir, "codes.txt")
 
     # The emulator's SDL stays on the "dummy" driver (set by ds.py); pygame's SDL needs the real one.
@@ -83,12 +99,20 @@ def main():
                             say(f"State {n} does not exist")
                     else:
                         name = f"{n}-patch.dst" if cheats else f"{n}.dst"
+                        for a, _on, off, size in travel_pokes:
+                            emu.write(a, off, size)  # undo travel pokes: the state stays clean
                         emu.save_state(os.path.join(gdir, "states", name))
                         say(f"Saved states/{name}" + (" (WITH cheats: not usable for measuring)" if cheats else ""))
                 elif ev.key == pygame.K_F10:
                     cheats = not cheats
                     emu.set_codes(read_codes(codes_path) if cheats else [])
                     say("Cheats ON" if cheats else "Cheats off (code patches stay in RAM until a state is loaded)")
+                elif ev.key == pygame.K_F12 and travel_pokes:
+                    travel = not travel
+                    if not travel:
+                        for a, _on, off, size in travel_pokes:
+                            emu.write(a, off, size)
+                    say("Travel mode ON" if travel else "Travel mode off")
                 elif ev.key == pygame.K_F11:
                     if recording is None:
                         stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -110,6 +134,9 @@ def main():
             emu.e.input.touch_set_pos(mx // SCALE, my // SCALE - 192)
         else:
             emu.e.input.touch_release()
+        if travel:
+            for a, on, _off, size in travel_pokes:
+                emu.write(a, on, size)
         emu.step(held)
         if recording is not None:
             recording["frames"].append(held)
@@ -119,6 +146,8 @@ def main():
         screen.blit(pygame.transform.scale(img, (256 * SCALE, 384 * SCALE)), (0, 0))
         pygame.display.flip()
         title = f"{g['name']}  f{emu.frame}  cheats:{'ON' if cheats else 'off'}"
+        if travel:
+            title += "  TRAVEL"
         if recording is not None:
             title += "  ● REC"
         if msg and time.time() < msg_until:

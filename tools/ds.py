@@ -129,15 +129,52 @@ class Emu:
         self.codes = list(codes)
 
     def apply_codes(self):
-        """Apply simple AR codes (types 0, 1, 2) the way the cheat engine does.
+        """Apply AR codes the way the cheat engine does: writes (types 0, 1, 2) and the conditionals
+        3-A with D0 (end if) / D2 (end, clear all conditions).
 
-        All of them are applied between two frames, like melonDS, so order inside the
-        list does not matter (WoS lesson 12 only applies to one-off pokes).
-        Conditional types (3-D...) are not emulated: raise so it gets noticed.
+        All of them are applied between two frames, like melonDS, so order inside the list does not
+        matter for plain writes (WoS lesson 12 only applies to one-off pokes). Conditions:
+        E: block write (EXXXXXXX count, data lines follow).
+        3 if Y > word, 4 if Y < word, 5 if Y == word, 6 if Y != word; 7-A the same on a halfword
+        masked with ~(Y >> 16) against Y & 0xFFFF. Other types raise so it gets noticed.
         """
-        for a, v in self.codes:
+        skip = 0  # nesting depth of conditions that are false
+        i, codes = 0, self.codes
+        while i < len(codes):
+            a, v = codes[i]
+            i += 1
             t = a >> 28
             addr = a & 0x0FFFFFFF
+            if t == 0xE:  # block write: v bytes from the next (v + 7) // 8 lines (melonDS AREngine)
+                lines = codes[i:i + (v + 7) // 8]
+                i += (v + 7) // 8
+                if not skip:
+                    words = [w for pair in lines for w in pair]
+                    for k in range(v // 4):
+                        self.write(addr + 4 * k, words[k], 4)
+                    for k in range(v % 4):
+                        self.write(addr + v // 4 * 4 + k, (words[v // 4] >> (8 * k)) & 0xFF, 1)
+                continue
+            if a >> 24 == 0xD0:
+                skip = max(0, skip - 1)
+                continue
+            if a >> 24 == 0xD2:
+                skip = 0
+                continue
+            if 3 <= t <= 0xA:
+                if skip:
+                    skip += 1
+                    continue
+                if t <= 6:
+                    cur, want = self.read(addr), v
+                else:
+                    cur, want = self.read(addr, "u16") & (~(v >> 16) & 0xFFFF), v & 0xFFFF
+                ok = {3: want > cur, 4: want < cur, 5: want == cur, 6: want != cur}[3 + (t - 3) % 4]
+                if not ok:
+                    skip = 1
+                continue
+            if skip:
+                continue
             if t == 0:
                 self.write(addr, v, 4)
             elif t == 1:

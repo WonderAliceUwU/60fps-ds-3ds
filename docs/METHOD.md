@@ -45,6 +45,11 @@ Some constants are read **directly from code** (literal pools, `mov rX,#imm`): `
 ## 4. Code caves
 - Free memory: find a zeroed area that never changes during play, e.g. past the end of used RAM
   (WoS: `0x02370400`-`0x023706FF`). Confirm with `on_write` during a long session.
+  Check it against the NitroSDK arena table at `0x023FFDA0` (9 lo pointers, then 9 hi): stay inside the
+  unallocated top of `MAIN` (ARM9) and never in `MAIN_SUBPRIV` (ARM7, around 0x023F9000-0x023FF000). That
+  area can be zero in DeSmuME and still be used by melonDS's ARM7 (Platinum: white screen at boot).
+- If the emulator may boot through the DS firmware with cheats on, wrap each part in a guard condition
+  (`game.json` "guard", see `tools/codes.py`).
 - Pattern: replace one instruction with `bl cave`. The cave runs the original instruction plus the
   adjustment and returns with `bx lr`. If the original instruction uses `lr`, save it.
 - Generate codes with `asm.py asm`. Never encode instructions by hand.
@@ -73,6 +78,8 @@ measuring real fps per scene (G steps per 60 frames).
 
 ## 6. Delivery
 - `codes.txt` is the single source. `codes.py xml` updates the master XML with parts of 18 pairs.
+  With `"blocks": true` in game.json, runs of 3+ consecutive 32-bit writes go out as AR block writes
+  (type E), roughly halving the parts; melonDS supports them, `ds.py` emulates them.
 - `codes.py export` (also run by `xml`) regenerates the public `cheats/<Game> (<Region>).md`
   (ready-to-copy parts with a short header) and `.xml` (melonDS import for that game only), plus the
   table in `README.md`. The short name of each "## Title" in `codes.txt` (text before the first ":" or
