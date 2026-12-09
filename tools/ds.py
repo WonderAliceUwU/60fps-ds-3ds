@@ -15,8 +15,11 @@ A "frame" here is ALWAYS one DS VBlank (~1/60 s of real time), so an original
 """
 from __future__ import annotations
 
+import lzma
 import os
+import shutil
 import sys
+import tempfile
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -66,20 +69,37 @@ def parse_keys(spec: str) -> List[str]:
 
 class Emu:
     def __init__(self, rom: str):
+        from retroid import ensure_rom
         self.e = DeSmuME()
-        self.e.open(rom)
+        self.e.open(ensure_rom(rom))
         self.mem = self.e.memory
         self.codes: List[Code] = []
         self.frame = 0
 
     # ---------- state ----------
+    # Savestates are ~11 MB raw, ~1.3 MB with xz. They are always stored as "<name>.dst.xz";
+    # callers keep using "<name>.dst" paths and compression is transparent.
     def load_state(self, path: str):
-        self.e.savestate.load_file(path)
+        path = state_path(path)
+        if path is None:
+            raise FileNotFoundError("savestate not found")
+        with tempfile.TemporaryDirectory() as d:
+            raw = os.path.join(d, "s.dst")
+            with lzma.open(path) as src, open(raw, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            self.e.savestate.load_file(raw)
         self.frame = 0
 
     def save_state(self, path: str):
+        path = path[:-3] if path.endswith(".xz") else path
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        self.e.savestate.save_file(path)
+        with tempfile.TemporaryDirectory() as d:
+            raw = os.path.join(d, "s.dst")
+            self.e.savestate.save_file(raw)
+            with open(raw, "rb") as src, lzma.open(path + ".xz", "wb", preset=6) as dst:
+                shutil.copyfileobj(src, dst)
+        if os.path.exists(path):
+            os.remove(path)  # old uncompressed copy
 
     # ---------- memory ----------
     def read(self, addr: int, typ: str = "u32") -> int:
@@ -170,6 +190,17 @@ class Emu:
     def screenshot(self, path: str):
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self.e.screenshot().save(path)
+
+
+def state_path(path: str) -> Optional[str]:
+    """Return the compressed file for a "<name>.dst" path, compressing a legacy raw .dst if found."""
+    xz = path if path.endswith(".xz") else path + ".xz"
+    raw = xz[:-3]
+    if not os.path.exists(xz) and os.path.exists(raw):
+        with open(raw, "rb") as src, lzma.open(xz, "wb", preset=6) as dst:
+            shutil.copyfileobj(src, dst)
+        os.remove(raw)
+    return xz if os.path.exists(xz) else None
 
 
 def parse_addr(s) -> int:

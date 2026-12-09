@@ -36,10 +36,22 @@ files in English.
 | `ghidra.py games/<g>` | decompiles everything (~2 min) to `out/<g>/ghidra/`: `fn/<ADDR>.c`, `functions.tsv`, `refs.tsv` for grep |
 | `codes.py check\|xml games/<g>` | validate, update `cheats/master.xml` (parts of 18) |
 | `retroid.py roms\|pull-rom\|pull-cheats\|push-cheats` | Retroid over adb |
+| `clean.py [roms\|out\|all]` | show disk usage / delete temporary ROMs and regenerable output |
 
 Tool output is short on purpose. DeSmuME's noise goes to `out/desmume.log`.
 For one-off scripts, import `ds.Emu` from a file in `games/<g>/notes/` or the scratchpad and print
 only the result.
+
+## Disk size
+The git repo must stay small (codes, notes, tests, scripts; well under a few MB per game).
+- `roms/` is a temporary copy. Any tool fetches a missing ROM from the Retroid by itself, so
+  `tools/clean.py roms` is always safe. `out/` (Ghidra exports, screenshots) is regenerable.
+- Savestates and recordings are stored xz-compressed (`*.dst.xz`, ~1.3 MB each) and are NOT in git.
+  Code keeps using `states/N.dst` paths; compression is transparent. Don't hoard states: keep the
+  few that tests use.
+- A pre-commit hook (`tools/hooks`, enabled with `git config core.hooksPath tools/hooks`) refuses
+  ROMs, savestates, binaries and any file over 1 MB.
+- `tools/clean.py` reports what takes space. When a game's work is finished, run `clean.py all`.
 
 ## Fixed rules
 - `cheats/master.xml` is the master file with ALL of the user's cheats (Pokémon, etc.). melonDS wipes

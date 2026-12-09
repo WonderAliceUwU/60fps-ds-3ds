@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuse commits with files over 1 MB or with ROMs/savestates: this repo is codes, notes and scripts only.
+limit=1000000
+bad=0
+for f in $(git diff --cached --name-only --diff-filter=AM); do
+  [ -f "$f" ] || continue
+  case "$f" in
+    *.nds|*.3ds|*.cci|*.cia|*.dst|*.dst.xz|*.bin) echo "pre-commit: $f is a ROM, savestate or binary; keep it out of git"; bad=1; continue;;
+  esac
+  s=$(wc -c < "$f")
+  if [ "$s" -gt "$limit" ]; then echo "pre-commit: $f is $s bytes (> 1 MB)"; bad=1; fi
+done
+[ $bad -eq 0 ] || { echo "Commit refused. See CLAUDE.md, 'Disk size'."; exit 1; }

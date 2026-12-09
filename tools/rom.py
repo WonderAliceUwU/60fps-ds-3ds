@@ -21,8 +21,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def load(gdir):
     import ndspy.rom
     from codes import load_game
+    from retroid import ensure_rom
     g = load_game(gdir)
-    return g, ndspy.rom.NintendoDSRom.fromFile(os.path.join(ROOT, g["rom"]))
+    return g, ndspy.rom.NintendoDSRom.fromFile(ensure_rom(os.path.join(ROOT, g["rom"])))
 
 
 def blobs(rom):

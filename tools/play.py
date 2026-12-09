@@ -12,7 +12,7 @@ F11             start / stop recording keys (saved in recordings/)
 Tab (hold)      fast forward
 Esc             quit
 
-States used for measuring must be saved with cheats OFF: code patches stay in RAM
+States (stored as states/N.dst.xz) used for measuring must be saved with cheats OFF: code patches stay in RAM
 and "contaminate" the state (WoS lesson 10).
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ import time
 os.environ["SDL_VIDEODRIVER"] = ""  # here we do want a window
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from codes import load_game, read_codes  # noqa: E402
-from ds import Emu  # noqa: E402
+from ds import Emu, state_path  # noqa: E402
 
 import pygame  # noqa: E402
 
@@ -73,7 +73,7 @@ def main():
                     if pygame.key.get_mods() & pygame.KMOD_SHIFT:
                         for name in (f"{n}.dst", f"{n}-patch.dst"):
                             p = os.path.join(gdir, "states", name)
-                            if os.path.exists(p):
+                            if state_path(p):
                                 emu.load_state(p)
                                 say(f"Loaded states/{name}")
                                 break

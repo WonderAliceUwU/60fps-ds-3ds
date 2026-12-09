@@ -33,6 +33,17 @@ def adb(*args: str) -> str:
     return r.stdout
 
 
+def ensure_rom(path: str) -> str:
+    """ROMs are temporary copies: if roms/<name> is missing, fetch it from the Retroid."""
+    if not os.path.exists(path):
+        name = os.path.basename(path)
+        kind = "3ds" if name.lower().endswith((".3ds", ".cci", ".cia")) else "nds"
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        print(f"ROM not in roms/, fetching '{name}' from the Retroid...")
+        adb("pull", f"{ROMS[kind]}/{name}", path)
+    return path
+
+
 def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)

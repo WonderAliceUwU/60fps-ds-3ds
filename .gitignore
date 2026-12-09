@@ -2,6 +2,7 @@
 roms/
 out/
 *.dst
+*.dst.xz
 __pycache__/
 cheats/*.bak
 cheats/*.before-pull
