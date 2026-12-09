@@ -73,6 +73,12 @@ measuring real fps per scene (G steps per 60 frames).
 
 ## 6. Delivery
 - `codes.txt` is the single source. `codes.py xml` updates the master XML with parts of 18 pairs.
+- `codes.py export` (also run by `xml`) regenerates the public `cheats/<Game> (<Region>).md`
+  (ready-to-copy parts with a short header) and `.xml` (melonDS import for that game only), plus the
+  table in `README.md`. The short name of each "## Title" in `codes.txt` (text before the first ":" or
+  "(") becomes the "What the code changes" list, so keep it readable for players. `game.json` holds
+  `status`, `summary` and `known_issues`; set `status` to "done" once the player confirms the game on
+  the Retroid.
 - `retroid.py push-cheats` uploads it along with all the player's other cheats (melonDS keeps one XML).
 - The player tests on the Retroid and reports what feels off. Each report becomes a test.
 

@@ -1,0 +1,14 @@
+{
+  "description": "tutorial thug: three forward swipes (5 steps each, punch combo) 15 steps apart (a 4th completes the lesson and pauses the game mid-lunge); player and thug X per game step (lunge, collision push-apart, knockback)",
+  "state": "states/2.dst",
+  "frames": 120,
+  "touch": [[2, 5, 60, 100, 200, 100], [17, 5, 60, 100, 200, 100], [32, 5, 60, 100, 200, 100]],
+  "watch": {"px": ["0225B570", "s32"], "py": ["0225B574", "s32"],
+            "ex": ["022D16C8", "s32"], "ey": ["022D16CC", "s32"]},
+  "relative": ["px", "py", "ex", "ey"],
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 2
+}

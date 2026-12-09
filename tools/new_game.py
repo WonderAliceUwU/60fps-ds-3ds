@@ -34,7 +34,8 @@ def main():
     import ndspy.rom
     internal = ndspy.rom.NintendoDSRom.fromFile(rom).name.decode(errors="replace").strip()
     g = {"name": os.path.splitext(romname)[0], "rom": f"roms/{romname}",
-         "gameid": gameid(rom), "folder": "60 FPS"}
+         "gameid": gameid(rom), "folder": "60 FPS",
+         "status": "wip", "summary": "Runs the game at 60 fps instead of 30."}
     json.dump(g, open(os.path.join(gdir, "game.json"), "w"), indent=2, ensure_ascii=False)
     doc = os.path.join(gdir, "GAME.md")
     text = open(doc).read()

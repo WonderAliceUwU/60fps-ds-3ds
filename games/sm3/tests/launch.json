@@ -1,0 +1,14 @@
+{
+  "description": "(launch variant fixed to state 85: the up-swipe attack is rand % 3 at 0x0207D014, RNG 0x021270CC) tutorial launch lesson: tap to dismiss the text (step 20: at 60, taps in the first ~35 frames of this state are ignored), then swipe up next to the thug (5 steps): thug launched into the air",
+  "state": "states/6.dst",
+  "frames": 200,
+  "touch": [[20, 1, 128, 100, 128, 100], [30, 5, 128, 170, 128, 30]],
+  "watch": {"px": ["0225B570", "s32"], "py": ["0225B574", "s32"], "ex": ["022D16C8", "s32"], "ey": ["022D16CC", "s32"]},
+  "relative": ["px", "py", "ex", "ey"],
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 2,
+  "poke_on_exec": [["0207D014", "021270CC", 2]]
+}

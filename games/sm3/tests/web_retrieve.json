@@ -1,0 +1,14 @@
+{
+  "description": "(launch variant fixed to state 83: the up-swipe attack is rand % 3 at 0x0207D014, RNG 0x021270CC) tutorial web-retrieve lesson: tap to dismiss the text, launch (swipe up, 6 steps), then double-tap while the thug is in the air: thug retrieved",
+  "state": "states/8.dst",
+  "frames": 160,
+  "touch": [[2, 1, 128, 100, 128, 100], [10, 6, 128, 170, 128, 30], [22, 1, 128, 100, 128, 100], [24, 1, 128, 100, 128, 100]],
+  "watch": {"px": ["0225B570", "s32"], "py": ["0225B574", "s32"], "ex": ["022D3FA0", "s32"], "ey": ["022D3FA4", "s32"]},
+  "relative": ["px", "py", "ex", "ey"],
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 2,
+  "poke_on_exec": [["0207D014", "021270CC", 0]]
+}

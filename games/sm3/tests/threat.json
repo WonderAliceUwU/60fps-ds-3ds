@@ -1,0 +1,12 @@
+{
+  "description": "first mission: dismiss the dialogue (4 taps on the stylus icon), then stand still while the threat meter fills (0x02136F48, +5 per source tick, 1000 = mission failed)",
+  "state": "states/5.dst",
+  "frames": 2700,
+  "touch": [[1, 2, 218, 150, 218, 150], [18, 2, 218, 150, 218, 150], [35, 2, 218, 150, 218, 150], [52, 2, 218, 150, 218, 150]],
+  "watch": {"threat": ["02136F48", "s32"]},
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 100
+}

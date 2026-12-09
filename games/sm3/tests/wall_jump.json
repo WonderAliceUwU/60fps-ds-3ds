@@ -1,0 +1,30 @@
+{
+  "description": "on a vertical wall (state 10), double-tap Up 12 frames apart (inside the 30 fps window of 7 game-clock steps, outside it at 60 without the clock cave): wall jump (player state 453), same height (player state at 02296FA4). Ends at f64: afterwards the patch jitters 1800 units on odd steps at the ceiling corner (separate bug)",
+  "state": "states/10.dst",
+  "frames": 63,
+  "inputs": [
+    [
+      4,
+      2,
+      "UP"
+    ],
+    [
+      18,
+      2,
+      "UP"
+    ]
+  ],
+  "watch": {
+    "y": [
+      "02296D08",
+      "s32"
+    ]
+  },
+  "relative": [
+    "y"
+  ],
+  "count": {
+    "sync": "02048A38"
+  },
+  "every": 2
+}

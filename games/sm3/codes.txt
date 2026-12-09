@@ -2,5 +2,261 @@
 # Single source of truth: the XML is built from here with  tools/codes.py xml games/<game>
 # Group with "## Title" and comment each code with its reason.
 
-## Limiter (temporary, ungated): clear the limiter enable byte every frame -> 1 VBlank per step
-22134C74 00000000
+## 60 fps: limiter interval = 1 VBlank. The game scales its physics by this interval itself
+## (getter 0x02048BA8, 142 callers: substep loops, divisions), so nothing else needs rescaling.
+02134C70 00000001
+
+## Jump hold boost (variable jump height): while X is held, vy -= [obj+0x324]*interval each step, while
+## counter < limit = c0 + [obj+0x320]/interval (set at takeoff, 0x0206FB74). At 30 the first boost lands
+## 2 substeps after takeoff; at 60 it would land 1 substep after, so every jump got half a boost extra
+## (+15-30 % height). Cave at 0x023DFE00: also require counter >= c0 + 2 (14 boosts of 48 = 7 of 96).
+023DFE00 E59712C4
+023DFE04 E597C320
+023DFE08 E041C00C
+023DFE0C E28CC002
+023DFE10 E150000C
+023DFE14 B1A00001
+023DFE18 E12FFF1E
+0206E36C EB0DC6A3
+
+## Combat and touch at the original 30 Hz (cave source: caves/gate30.s). The touch gesture manager
+## (0x02045708: stroke tracker 0x0204900C with per-sample speed threshold, 3-sample grace, smoothing,
+## hold counter) runs per game step, so at 60 short swipes passed and slow ones failed. The
+## character push-apart 0x02087F98 (ends the punch lunge and starts the knockback) is checked per step,
+## so at 60 the lunge stopped one substep earlier (+382 instead of +666). Gameplay only (limiter
+## enable set): touch sample on even steps, gesture manager on odd steps, player push-apart on even
+## steps, other characters' push-apart on odd steps.
+023DFE1C E59F0034
+023DFE20 E5D0CFBC
+023DFE24 E35C0000
+023DFE28 0A000008
+023DFE2C E594C000
+023DFE30 E59F0024
+023DFE34 E15C0000
+023DFE38 E59F0018
+023DFE3C E5900000
+023DFE40 02200001
+023DFE44 E3100001
+023DFE48 03A00000
+023DFE4C 012FFF1E
+023DFE50 E5D40021
+023DFE54 E12FFF1E
+023DFE58 02133CB8
+023DFE5C 0211C08C
+023DFE7C E59FC050
+023DFE80 E5DCCFBC
+023DFE84 E35C0000
+023DFE88 0A000003
+023DFE8C E59FC040
+023DFE90 E59CC000
+023DFE94 E31C0001
+023DFE98 012FFF1E
+023DFE9C E92D4018
+023DFEA0 EAF19619
+023DFEA4 E59FC028
+023DFEA8 E5DCCFBC
+023DFEAC E35C0000
+023DFEB0 0AF1A20D
+023DFEB4 E59FC018
+023DFEB8 E59CC000
+023DFEBC E31C0001
+023DFEC0 0AF1A209
+023DFEC4 E3A0C000
+023DFEC8 E5C1C00A
+023DFECC E5C1C00B
+023DFED0 E12FFF1E
+023DFED4 02133CB8
+02087FA0 EB0D5F9D
+02045708 EA0E69DB
+020488A4 EB0E5D7E
+
+## Dodge (player state 480): its move object (vtable 0x0211C630, mover 0x02094134) gets accel
+## [0x020CC668](800)*interval, applied once per step: it needs interval^2 (1600 at 30 = 400 at 60), so at
+## 60 the dodge arc ended early. Readers of 0x020CC668: 0x0207FDA4, 0x02080754 only.
+020CC668 00000190
+## Dodge wind-up: the move object is created after counter [player+0x2DC] reaches 3 steps
+## (0x02076F50 cmp r0,#3); 6 steps at 60.
+02076F50 E3500006
+
+## Animations at the original speed (cave source: caves/anim.s, 0x023DFB00-0x023DFB27). The per-step
+## animation update 0x0205BA94 advances every animated object by 4 quarter frames (1 frame) per step with
+## no interval scaling, so at 60 all animations, and every state that ends on an animation event (web-pull
+## wind-up 479, ...), ran at 2x. With the 60 fps code on (interval 1, limiter enabled) advance 2 per step.
+023DFB00 E3A01004
+023DFB04 E59F2018
+023DFB08 E5923000
+023DFB0C E3530001
+023DFB10 1A000002
+023DFB14 E5D23004
+023DFB18 E3530000
+023DFB1C 13A01002
+023DFB20 E12FFF1C
+023DFB24 02134C70
+# jump from the update wrapper (was mov r1,#4)
+0205BA98 EA0E1018
+
+## Mission threat meter at the original speed (cave source: caves/threat.s, 0x023DFB30-0x023DFB6B).
+## Threat sources (update 0x020981D0) add 5 to the meter every 31 steps with a per-step countdown that
+## ignores the interval, so at 60 the meter filled twice as fast (first mission failed at ~45 s).
+## With the 60 fps code on, the countdown and its tick only run on even steps (62 steps per tick).
+023DFB30 E59FC02C
+023DFB34 E59C1000
+023DFB38 E3510001
+023DFB3C 1A000006
+023DFB40 E5DC1004
+023DFB44 E3510000
+023DFB48 0A000003
+023DFB4C E59F1014
+023DFB50 E5911000
+023DFB54 E3110001
+023DFB58 18BD8010
+023DFB5C E3500000
+023DFB60 E12FFF1E
+023DFB64 02134C70
+023DFB68 02133CB8
+# before the countdown in 0x020981D0 (was cmp r0,#0)
+0209822C EB0D1E3F
+
+## Game clock at 30 Hz (cave source: caves/clock.s, 0x023DFB70-0x023DFBAB).
+## 0x02137224 is a step clock used as "now" for timestamp windows by 70+ functions (e.g. the wall
+## double-tap Up jump, window 7 steps). It advanced every step, so at 60 those windows were half as
+## long. With the 60 fps code on it only advances on even steps.
+023DFB70 E59F302C
+023DFB74 E593C000
+023DFB78 E35C0001
+023DFB7C 1A000006
+023DFB80 E5D3C004
+023DFB84 E35C0000
+023DFB88 0A000003
+023DFB8C E59FC014
+023DFB90 E59CC000
+023DFB94 E31C0001
+023DFB98 112FFF1E
+023DFB9C E2822001
+023DFBA0 E12FFF1E
+023DFBA4 02134C70
+023DFBA8 02133CB8
+# clock increment in the world update 0x0204D52C (was add r2,r2,#1)
+0204D54C EB0E4987
+
+## Mover at 60 (cave source: caves/mover.s, 0x023DFC00-0x023DFD33, codes from notes/build_mover.py).
+## Launched, juggled, pulled and retrieved characters move with a second integrator (obj+0xB4, update
+## 0x02089748) that runs once per step with a time factor f = [m+0x3C] and no interval scaling, so at 60
+## the whole arc (rise, apex slow motion, fall, bounce, slide) played at 2x. Only with the 60 fps code on
+## (interval 1 and limiter enabled; cutscenes untouched): f is halved in the ramp and position step, so
+## gravity and per-step requests give the same v(t) and x(t); one-shot impulses (launch, hit/pull,
+## landing bounce) are doubled to keep their velocity change; the two continuous requests (ground
+## friction, edge damping) are halved back; the apex hang countdown and its f -= 10 ramp (0x02022EB4)
+## run on even steps; the floor query box of movers reaches 0x28 lower, because a grounded mover sinks
+## only 19 per step at 60 and the floor was found every other step (half friction); the player's attack
+## hit check (0x0207C50C) runs on even steps, because at 60 it saw the lunge after one substep and the
+## launch hit one 30-fps step early (thug launched before its second push-apart).
+023DFC00 E1A07000
+023DFC04 E59FC01C
+023DFC08 E59C0000
+023DFC0C E3500001
+023DFC10 112FFF1E
+023DFC14 E5DC0004
+023DFC18 E3500000
+023DFC1C 11A06086
+023DFC20 11A07087
+023DFC24 E12FFF1E
+023DFC28 02134C70
+023DFC30 E595103C
+023DFC34 E59FC018
+023DFC38 E59C0000
+023DFC3C E3500001
+023DFC40 112FFF1E
+023DFC44 E5DC0004
+023DFC48 E3500000
+023DFC4C 11A010C1
+023DFC50 E12FFF1E
+023DFC54 02134C70
+023DFC58 E59FC01C
+023DFC5C E59C3000
+023DFC60 E3530001
+023DFC64 1A000003
+023DFC68 E5DC3004
+023DFC6C E3530000
+023DFC70 11A010C1
+023DFC74 11A020C2
+023DFC78 EAF2A6F4
+023DFC7C 02134C70
+023DFC80 E59FC02C
+023DFC84 E59C1000
+023DFC88 E3510001
+023DFC8C 1A000006
+023DFC90 E5DC1004
+023DFC94 E3510000
+023DFC98 0A000003
+023DFC9C E59F1014
+023DFCA0 E5911000
+023DFCA4 E3110001
+023DFCA8 18BD8010
+023DFCAC E2400001
+023DFCB0 E12FFF1E
+023DFCB4 02134C70
+023DFCB8 02133CB8
+023DFCC0 E59FC028
+023DFCC4 E59C2000
+023DFCC8 E3520001
+023DFCCC 1A000006
+023DFCD0 E5DC2004
+023DFCD4 E3520000
+023DFCD8 0A000003
+023DFCDC E59F2010
+023DFCE0 E5922000
+023DFCE4 E3120001
+023DFCE8 112FFF1E
+023DFCEC EAF24351
+023DFCF0 02134C70
+023DFCF4 02133CB8
+023DFD00 E59F2028
+023DFD04 E5923000
+023DFD08 E3530001
+023DFD0C 1A000005
+023DFD10 E5D23004
+023DFD14 E3530000
+023DFD18 0A000002
+023DFD1C E5D53022
+023DFD20 E3130008
+023DFD24 128CC028
+023DFD28 E58DC010
+023DFD2C E12FFF1E
+023DFD30 02134C70
+023DFD40 E5950024
+023DFD44 E59FC028
+023DFD48 E59C2000
+023DFD4C E3520001
+023DFD50 112FFF1E
+023DFD54 E5DC2004
+023DFD58 E3520000
+023DFD5C 13580000
+023DFD60 012FFF1E
+023DFD64 E3A02026
+023DFD68 E0020291
+023DFD6C E0800442
+023DFD70 E12FFF1E
+023DFD74 02134C70
+# A: double the requests (was mov r7,r0)
+02089770 EB0D5922
+# F: f/2 in the x ramp (was ldr r1,[r5,#0x3c])
+020897E4 EB0D5911
+# F: f/2 in the x position step
+020897F0 EB0D590E
+# F: f/2 in the y ramp
+0208980C EB0D5907
+# F: f/2 in the y position step
+02089818 EB0D5904
+# H: half ground friction request (was bl 0x02089850)
+0208A328 EB0D564A
+# H: half edge damping request (was bl 0x02089850)
+0208A428 EB0D560A
+# T: apex hang countdown on even steps (was sub r0,r0,#1)
+0202300C EB0EF31B
+# P: player attack hit check on even steps (was bl 0x02070A38)
+0207C518 EB0D8DE8
+# Y: gravity term in the y position step (was ldr r0,[r5,#0x24])
+0208981C EB0D5947
+# S: floor query box +0x28 down for movers (was str ip,[sp,#0x10])
+0208AF78 EB0D5360

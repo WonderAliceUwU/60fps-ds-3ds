@@ -1,0 +1,13 @@
+{
+  "description": "jump in place (X held 4 steps: mid height) and land: same height curve per game step",
+  "state": "states/1.dst",
+  "frames": 120,
+  "inputs": [[2, 4, "X"]],
+  "watch": {"y": ["0225B574", "s32"], "x": ["0225B570", "s32"]},
+  "relative": ["y", "x"],
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 3
+}

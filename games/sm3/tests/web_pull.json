@@ -1,0 +1,13 @@
+{
+  "description": "tutorial web-pull lesson: tap to dismiss the text, double-tap toward the thug (web him), then a quick swipe toward Spider-Man (3 steps): thug pulled in",
+  "state": "states/7.dst",
+  "frames": 140,
+  "touch": [[2, 1, 128, 100, 128, 100], [10, 1, 200, 100, 200, 100], [12, 1, 200, 100, 200, 100], [20, 3, 200, 100, 60, 100]],
+  "watch": {"px": ["0225B570", "s32"], "py": ["0225B574", "s32"], "ex": ["022D4E38", "s32"], "ey": ["022D4E3C", "s32"]},
+  "relative": ["px", "py", "ex", "ey"],
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 2
+}

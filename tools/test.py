@@ -9,11 +9,17 @@ Test format (paths relative to the game folder):
   "state": "states/2.dst",              // CLEAN savestate (saved with cheats off)
   "frames": 120,                         // VBlank frames = real time (60 per second)
   "inputs": [[0, 30, "RIGHT"], [10, 4, "A"]],   // [start, duration, "KEYS"]
+  "touch": [[4, 3, 60, 100, 200, 100]],  // [start, duration, x0, y0, x1, y1]: stylus swipe (a tap if
+                                         // x0,y0 == x1,y1), same time units as "inputs"
   "recording": "recordings/x.json",      // instead of "inputs", made with play.py
   "watch": {"x": ["022A1874", "s32"], "hp": ["022962B4", "u16"]},
   "relative": ["x"],                     // compare displacement from the first sample, not the value
   "scale": {"vx": 2},                    // multiply the patched value (per-step speed should be half)
   "count": {"limiter": "020067BC"},      // times an address is executed
+  "poke_on_exec": [["0207D014", "021270CC", 0]],  // when the 1st address runs, write the u32 value at
+                                         // the 2nd (both runs): e.g. fix an RNG seed so that both
+                                         // versions take the same random branch (the patch calls the
+                                         // RNG twice as often). Not on an address used by "count".
   "counter": "02296248",                 // the game's global step counter: gives real steps/s
   "axis": "steps",                       // "time" (default, frame by frame) or "steps" (step k vs step 2k)
   "inputs_in_steps": true,               // with axis "steps": input start/duration in original steps
@@ -71,6 +77,8 @@ def one_run(emu: Emu, spec: dict, gdir: str, codes, label: str):
         def inc(_e, n=name):
             counts[n] += 1
         emu.on_exec(parse_addr(addr), inc)
+    for addr, waddr, val in spec.get("poke_on_exec", []):
+        emu.on_exec(parse_addr(addr), lambda e, w=parse_addr(waddr), v=val: e.write(w, v))
     shots = set(spec.get("screenshots", []))
     trace = []
     in_steps = spec.get("axis") == "steps" and spec.get("inputs_in_steps")
@@ -83,12 +91,21 @@ def one_run(emu: Emu, spec: dict, gdir: str, codes, label: str):
         for start, dur, keys in inputs:
             if start <= now < start + dur:
                 held += parse_keys(keys)
+        pos = None
+        for start, dur, x0, y0, x1, y1 in spec.get("touch", []):
+            if start <= now < start + dur:
+                t = min((now - start) / max(dur - 1, 1), 1)
+                pos = (round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t))
+        if pos:
+            emu.e.input.touch_set_pos(*pos)
+        else:
+            emu.e.input.touch_release()
         emu.step(held)
         trace.append({k: emu.read(a, typ) for k, (a, typ) in watch.items()})
         if f in shots:
             name = os.path.splitext(os.path.basename(spec["_path"]))[0]
             emu.screenshot(os.path.join(ROOT, "out", f"{name}_{label}_f{f}.png"))
-    for addr in spec.get("count", {}).values():
+    for addr in list(spec.get("count", {}).values()) + [p[0] for p in spec.get("poke_on_exec", [])]:
         emu.on_exec(parse_addr(addr), None)
     return trace, counts
 

@@ -1,0 +1,14 @@
+{
+  "description": "tutorial dodge lesson: tap to dismiss the text, run right, swipe down (5 steps) while running: dodge",
+  "state": "states/9.dst",
+  "frames": 100,
+  "touch": [[2, 1, 128, 100, 128, 100], [10, 5, 128, 40, 128, 160]],
+  "inputs": [[8, 20, "RIGHT"]],
+  "watch": {"px": ["0225B570", "s32"], "py": ["0225B574", "s32"], "pstate": ["0225B810", "s32"]},
+  "relative": ["px", "py"],
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 1
+}

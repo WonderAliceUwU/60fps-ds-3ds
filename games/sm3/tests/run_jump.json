@@ -1,0 +1,13 @@
+{
+  "description": "run right, jump while running (X held 4 steps), keep running until landing: same arc per game step",
+  "state": "states/1.dst",
+  "frames": 150,
+  "inputs": [[2, 40, "RIGHT"], [12, 4, "X"]],
+  "watch": {"x": ["0225B570", "s32"], "y": ["0225B574", "s32"]},
+  "relative": ["x", "y"],
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 5
+}
