@@ -1,0 +1,13 @@
+{
+  "description": "run right for 30 steps from a standstill, then stop: same trajectory per game step",
+  "state": "states/1.dst",
+  "frames": 150,
+  "inputs": [[2, 30, "RIGHT"]],
+  "watch": {"x": ["02134730", "s32"]},
+  "relative": ["x"],
+  "count": {"sync": "02048A38"},
+  "counter": "02133CB8",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "every": 5
+}
