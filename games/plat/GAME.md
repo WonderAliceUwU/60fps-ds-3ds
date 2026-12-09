@@ -44,7 +44,7 @@ Source-level names come from the pret decompilation (github.com/pret/pokeplatinu
   conditions; `ds.py` emulates it. All battle/overworld/boot checks re-run on the delivered (packed) form.
   Still at 30 Hz inside the 60 picture: things moved by tasks that are not Pokemon sprites or particles
   (healthbox slide/bob, ball throw OAM, BG scroll, emitter positions moved by tasks).
-- **User report fixes (2026-12-09, in master.xml; upload failed: Retroid not connected)**:
+- **User report fixes (2026-12-09, uploaded to the Retroid 2026-12-09, waiting for the player's check)**:
   - Black pulsing on the thrown Poke Ball and on stat-change anims (Growl): move-anim tasks draw their own
     OAM sprite managers (`SpriteSystem_DrawSprites` 0x0200C7EC) only on the even steps they run, so the
     sprites vanished on odd steps. battle.s now hooks it: inside call30 the manager is recorded (RLIST
