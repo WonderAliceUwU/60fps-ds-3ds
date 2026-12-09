@@ -122,7 +122,7 @@ class Emu:
 
     def regs(self) -> Dict[str, int]:
         r = self.mem.register_arm9
-        return {f"r{i}": r[f"r{i}"] for i in range(16)}
+        return {f"r{i}": r[i] for i in range(16)}
 
     # ---------- Action Replay codes ----------
     def set_codes(self, codes: Sequence[Code]):

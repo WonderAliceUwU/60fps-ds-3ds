@@ -22,7 +22,6 @@ import os
 import sys
 import time
 
-os.environ["SDL_VIDEODRIVER"] = ""  # here we do want a window
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from codes import load_game, read_codes  # noqa: E402
 from ds import Emu, state_path  # noqa: E402
@@ -48,6 +47,9 @@ def main():
     emu = Emu(os.path.join(ROOT, g["rom"]))
     codes_path = os.path.join(gdir, "codes.txt")
 
+    # The emulator's SDL stays on the "dummy" driver (set by ds.py); pygame's SDL needs the real one.
+    # An empty SDL_VIDEODRIVER is not "default": SDL looks for a driver named "" and fails.
+    os.environ.pop("SDL_VIDEODRIVER", None)
     pygame.init()
     screen = pygame.display.set_mode((256 * SCALE, 384 * SCALE))
     clock = pygame.time.Clock()

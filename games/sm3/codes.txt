@@ -1,0 +1,5 @@
+# Action Replay codes for this game: "ADDRESS VALUE" in hex, one per line.
+# Single source of truth: the XML is built from here with  tools/codes.py xml games/<game>
+# Group with "## Title" and comment each code with its reason.
+
+## Limiter
