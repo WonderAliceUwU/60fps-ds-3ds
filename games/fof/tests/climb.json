@@ -1,0 +1,47 @@
+{
+  "description": "state 2: jump onto the river wall (B), climb it holding UP, reach the top: same path in real time (the patch lags ~2 frames: tick phase/input latency, so tolerance 0.25). Absolute positions: the first frame has a pose jitter that breaks 'relative'.",
+  "state": "states/2.dst",
+  "frames": 300,
+  "inputs": [
+    [
+      0,
+      10,
+      "B"
+    ],
+    [
+      0,
+      300,
+      "UP"
+    ],
+    [
+      100,
+      10,
+      "B"
+    ],
+    [
+      200,
+      10,
+      "B"
+    ]
+  ],
+  "watch": {
+    "x": [
+      "021A1D44",
+      "s32"
+    ],
+    "y": [
+      "021A1D48",
+      "s32"
+    ],
+    "z": [
+      "021A1D4C",
+      "s32"
+    ]
+  },
+  "count": {
+    "actors": "020C313C"
+  },
+  "counter": "02134294",
+  "every": 15,
+  "tolerance": 0.25
+}

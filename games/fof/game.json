@@ -1,0 +1,12 @@
+{
+  "name": "Spider-Man Friend or Foe",
+  "rom": "roms/Spider-Man Friend or Foe.nds",
+  "gameid": "YSFP 5C5398FC",
+  "folder": "60 FPS",
+  "status": "wip",
+  "summary": "60 fps with logic at its original 20 Hz rate: movement and animation interpolated; walk, jump, climb and combat match the original.",
+  "completion": 55,
+  "known_issues": [
+    "Big city levels stay near 20 fps: the DS CPU can't render them faster."
+  ]
+}

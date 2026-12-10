@@ -1,0 +1,14 @@
+{
+  "description": "jump in place (B, 1 step) and land: same height curve per game step",
+  "state": "states/1.dst",
+  "frames": 120,
+  "inputs": [[2, 1, "B"]],
+  "watch": {"y": ["021A1D48", "s32"], "x": ["021A1D44", "s32"]},
+  "relative": ["y", "x"],
+  "count": {"actors": "020C313C"},
+  "counter": "02134294",
+  "axis": "steps",
+  "inputs_in_steps": true,
+  "factor": 3,
+  "every": 2
+}

@@ -1,0 +1,101 @@
+{
+ "description": "rooftop combat-tutorial thug (state 3): punch Y every 24 frames, real time. Known FAIL: the thug dies with the same HP sequence but ~48 frames later (first punch whiffs, AI/RNG divergence)",
+ "state": "states/3.dst",
+ "frames": 300,
+ "inputs": [
+  [
+   6,
+   6,
+   "Y"
+  ],
+  [
+   30,
+   6,
+   "Y"
+  ],
+  [
+   54,
+   6,
+   "Y"
+  ],
+  [
+   78,
+   6,
+   "Y"
+  ],
+  [
+   102,
+   6,
+   "Y"
+  ],
+  [
+   126,
+   6,
+   "Y"
+  ],
+  [
+   150,
+   6,
+   "Y"
+  ],
+  [
+   174,
+   6,
+   "Y"
+  ],
+  [
+   198,
+   6,
+   "Y"
+  ],
+  [
+   222,
+   6,
+   "Y"
+  ],
+  [
+   246,
+   6,
+   "Y"
+  ],
+  [
+   270,
+   6,
+   "Y"
+  ]
+ ],
+ "watch": {
+  "ehp": [
+   "02261DA4",
+   "s32"
+  ],
+  "ex": [
+   "02261C44",
+   "s32"
+  ],
+  "ez": [
+   "02261C4C",
+   "s32"
+  ],
+  "px": [
+   "021A1D44",
+   "s32"
+  ],
+  "pz": [
+   "021A1D4C",
+   "s32"
+  ]
+ },
+ "relative": [
+  "ex",
+  "ez",
+  "px",
+  "pz"
+ ],
+ "count": {
+  "actors": "020C313C"
+ },
+ "counter": "02134294",
+ "axis": "time",
+ "every": 12
+}
