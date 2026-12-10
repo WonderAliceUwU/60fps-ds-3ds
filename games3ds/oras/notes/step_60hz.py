@@ -36,9 +36,8 @@ def child(mode, keys, frames):
     emu.load_state(STATE)
     if "patch" in mode:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        from patch60 import patches
-        for a, w in patches().items():
-            emu.write(a + CRO_TO_HEAP if a >= 0x006F3000 else a, w, 4)
+        from patch60 import apply
+        apply(emu, os.environ["PATCH_NAMES"].split(",") if os.environ.get("PATCH_NAMES") else None)
     xs, durs, an, na = [], set(), 0.0, 0
     prev, pend = emu.read(ANIM, "f32"), 0.0
     for _ in range(frames):

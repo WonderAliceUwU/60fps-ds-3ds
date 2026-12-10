@@ -196,8 +196,14 @@ class Emu3DS:
         self._logcb(9, f"unhandled env {cmd:#x}\n".encode())
         return False
 
+    LOG_CAP = 20 << 20  # a crashed guest logs an exception dump per instruction: cap the file
+
     def _logcb(self, lvl, fmt):
+        if self._log.closed or self._log.tell() > self.LOG_CAP:
+            return
         self._log.write(fmt.decode(errors="replace"))
+        if self._log.tell() > self.LOG_CAP:
+            self._log.write("\n[log capped at 20 MB by emu3ds]\n")
 
     def _video(self, data, w, h, pitch):
         if data and data != C.c_void_p(-1).value:

@@ -62,6 +62,8 @@ emu.screenshot("out/oras/shot.png")            # 400x480: top screen above botto
   values change, never emulated CPU state. `emu._guard.swguard_count()` says how many were absorbed.
   dynarmic prints a line per fault on C stderr, which `emu3ds` sends to `out/azahar/stderr.log`
   (set `EMU3DS_VERBOSE=1` to keep it on the terminal).
+- `azahar.log` is capped at 20 MB by `emu3ds` (a crashed guest logs an exception dump per
+  instruction; it once grew to 126 GB and filled the disk).
 - Speed: ~40 fps in light scenes, ~8 fps on 3D-heavy ones (title screen, cinematics); boot to the
   overworld takes a few minutes, so always start from a state.
 - One `Emu3DS` per process (libretro cores are singletons). `close()` runs at exit; without it the

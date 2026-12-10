@@ -139,6 +139,106 @@ User data on the Retroid:
   look like per-update accel/turn rates; at 60 Hz they act twice as fast (only start/stop/turn
   feel). Cheat entry regenerated with `patch60.py --cheat` (renamed "... walk/run D-pad + stick,
   field anims ...", kept `*citra_enabled`) and pushed to the Retroid.
+- 2026-12-10 (session 3): **NPCs.** New bench state `states/town.st` (Littleroot Town, 3 NPCs
+  wandering, cheats off, made with `drive.py` from `field.st`: `B+DOWN*400,-*30` then
+  `B+RIGHT*24,B+DOWN*300,-*20`). NPC tile walk positions (e.g. 0x08D1F544/0x08D1F54C,
+  0x08D1EA9C, 0x08D2155C) move 18/7 per update: NPCs use StartMove too, and the existing
+  CAVE_DUR already gives them 1.286 /VBlank at 60 Hz (bench, 400 VBlanks). What stays 2x is the
+  **wander wait timer** (u16, -1 per update, reloaded with 16/32/48/64): 0x08D1F274, 0x08D1FD24,
+  0x08D21D34 in `town.st` (one per NPC, 0xAB0 apart). Bench tools added: `notes/heap.py` (heap
+  snapshots as numpy; keep scans short: 300 full snapshots = 4.4 GB filled the disk once) and
+  `notes/nopbisect.py` (generic NOP-bisect with a test file).
+  Writer of the wait timer: field CRO **0x007CEB38** (`ldrh [work+0xC]; sub 1; strh` at 0x7CEB6C;
+  reload is elsewhere). Fix WAIT (bit 15 = half-done unit): bench 2.00 VBlanks per unit at 30 Hz
+  orig, 1.00 forced 60, **2.00 with the patch**.
+- 2026-12-10 (session 3): **`notes/rate2x.py`**: generic "what still runs at 2x" finder. Runs the same
+  state 30 Hz orig vs 60 Hz + patch60, and per heap word compares change counts / summed |delta|;
+  prints words at ~2x grouped by page. Expected leftovers: update counters, 0/1 double-buffer
+  toggles (0x08C3EF60...), WAIT timers (count 2x because of the bit-15 toggle), stack (0x0FFFxxxx).
+  Found and fixed with it (all in the new table-driven `patch60.py`):
+  - FTIME: field CRO 0x0076C75C, looping anim clocks of a field object list (+= [r5+0x70]),
+    e.g. 0x0824B6B0 (map/scene anims).
+  - LYT: code.bin **0x0014D618** = the app's nw::lyt animation updater (frame += step at slot+0x1C,
+    slots of 0x2C at [obj+0xA8], count [obj+0xAC]); objects with vtable 0x005DBBE0 =
+    `nw::lyt::AnimTransformBasic` (frame at +0x10). This is the bottom-screen UI (AreaNav, sparkles).
+    Global (menus use it too), hence the new gate below.
+  - SKY: code.bin 0x0048BCEC, `xy_system::skybox::FloatCloud` layers (vtable 0x005E1298): two angles
+    per layer (+8, +12) += speed s16 per update; the sky-dome matrices (0x086F9178, 0x086FB9C0...)
+    follow them.
+  - **New gate** (all caves): boosted = `[sys+0xD]==0 && [sys+0xF]==0`. sys+0xF is padding that the
+    REQ hook (FrameSystem_Run 0x00108A9C, runs only when a mode request is pending) fills with
+    `request ^ 1`, so a natively-60 Hz menu never gets halved. Default 0 = "asked for 30", which is
+    right for bench states made in the field.
+  - MOTF/MOTB/MOTC (in patch60, harmless, **no measurable effect yet**): proj::motion character
+    `Update(float delta)` = code.bin 0x003BF9C4; import thunk words DllField 0x006F4ED4, DllBattle
+    0x006F496C; code.bin caller 0x00477580. Halving delta changed nothing in battle_menu.
+  - `patch60.apply(emu)` writes the patch into a bench emulator like the cheat does (CRO hooks only
+    where the original word is there). Use it in every bench script: DllField and DllBattle both load
+    at 0x006F3000, so blind CRO writes corrupt the other module.
+  - Bench: Retroid was not reachable over adb at 02:00 (asleep); `cheats.txt` regenerated but NOT
+    pushed yet.
+- 2026-12-10 (session 3): **battles, first look.** New states (cheats off): `battle_intro.st` (wild
+  Poochyena Lv2 on Route 101 just after the grass transition; made from `field.st` with
+  `DOWN*42,LEFT*56`, then DOWN/UP in the grass) and `battle_menu.st` (+600 VBlanks, Fight/Bag/Run
+  menu, idle anims). Battle modules: **DllBattle** CRO at 0x006F3000 (size 0x10A000, same base as
+  DllField!) + DllBackGround at 0x00815000; heap alias CRO+0x07951000 (all CROs in one heap block).
+  DllBattle's SetStepFrame thunk: 0x006F4CE8 (only 2 callers). rate2x on battle_menu (60 forced vs
+  30): ~2900 float words at 2x (bone matrices of the two Pokemon, 0x083FA000-0x08443000). Their
+  motion objects: vtable 0x005DEB70 `proj::motion::BaseMotionCharacter` at e.g. 0x083FF0BC (frame
+  +0x14, prev +0x18, end +0x1C, step +0x20 = 1.0, frame +1 per update). The frame writer is NOT a
+  vstr in code.bin 0x3A0000-0x3D0000 nor in DllBattle (NOP-bisect, test `frame changes in 12
+  VBlanks`); full code.bin vstr bisect pending.
+- 2026-12-10 (session 3): **skeletal animation frame advance found: code.bin 0x003AE5F4**
+  (full code.bin vstr NOP-bisect, 9815 candidates, ~25 min with 3 crash chains): frame(+0x14) =
+  frame + step(+0x20) every update for every proj::motion animation (player, NPCs, battle Pokemon
+  and trainers), then SetFrame 0x0054EA14/0x0054EDCC (`vstr s0,[r0,#0x10]` at 0x0054EB4C). Hook
+  **STEP** halves the step used for the add; it replaces the old ANIM hook (field SetStepFrame thunk,
+  which would now double-halve). Bench: field walk/run/stick unchanged (anim 0.500 /VBlank at
+  60+patch = 30 Hz orig); `battle_menu` rate2x: 5143 of 5401 active floats now ~1x (was ~2900 at 2x).
+- 2026-12-10 (session 3): new state `battle_turn.st` (from battle_menu: FIGHT, RIGHT, A = Flash;
+  ~900 VBlanks at 30 Hz: Flash anim, "accuracy fell", Poochyena attacks, HP 102->101, back to the
+  menu). rate2x over 400 VBlanks: ~980 floats still at 1.6-2.4x: the **battle sequence** (waits,
+  text, HP bar, camera moves, move effects/particles) still runs 2x, which also shifts which
+  Pokemon anim plays when. That is the next battle job (see "Next").
+- 2026-12-10 (session 3) cheat state: `cheats.txt` regenerated (`patch60.py --cheat --battle`):
+  "60 fps field TEST v1.0 (walk, NPCs, anims, sky, touch UI), hold R for 30" (`*citra_enabled`)
+  with hooks REQ, MOVE, LYT, SKY, MOTC, STEP (code.bin) and DUR, WAIT, FTIME, MOTF, MOTB (CRO,
+  conditional), plus a new disabled entry "TEST battles at 60 v1.0 (WIP, needs the field entry on)"
+  that forces 60 Hz while DllBattle's MOTB thunk is patched. **Not pushed** (Retroid offline over
+  adb all night). Not tested on the Retroid: LYT/SKY/STEP/WAIT/FTIME/REQ.
+- 2026-12-10 (session 4, cut short by the usage limit): **battle acceptance test `notes/turnlen.py`**
+  (turn length in VBlanks from `battle_turn.st`, "back at the command menu" = 9 indicator words
+  equal to their battle_menu values). Result: **30 Hz orig 871, 60 forced 449, 60 + patch60 478**:
+  the patch barely helps in battle, the sequence is still ~1.8x. Retroid still offline over adb
+  (cheats.txt NOT pushed). Findings:
+  - DllBattle has RTTI. Vtables (runtime): BtlvSeqSys 0x007D8168, BattleMainProc 0x007D85AC,
+    BattleViewSystem 0x007D87BC, BtlvUiMsgWin 0x007D82A0, BtlvGaugeSelf 0x007D8324, BtlvUiGauge
+    0x007D817C, BtlvParticle 0x007D81D8, gfl::math::TransLiner<f> 0x007D90A0 (also CurveFast/Slow/
+    SFS/Sin, TransVec*). Instances in battle_turn.st: ViewSys 0x083F83C0, SeqSys 0x084727E4,
+    UiGauge 0x0852FEFC, MsgWin 0x08530050, GaugeSelf 0x08554A00, Particle 0x085793B8 (hits in
+    0x08044000-0x0814E000 are the CRO's own heap alias).
+  - Task work blocks around 0x08553500 hold per-update int counters (e.g. 0x08553664 +1 per update
+    from VBlank 164; 0x085537B8 1..15 with a 0..1 float lerp at 0x085537AC). Its writer: NOP-bisect
+    of 520 "add rX,rX,#1; str" candidates (`notes/battle_inc_cands.txt`, test `notes/t_battle_cnt.py`,
+    `CHUNK=48 nopbisect.py battle_turn.st ... 200`) was started and stopped before finishing.
+  - DllBattle MOTB thunk 0x006F4968 has one caller, 0x00756DA0 (battle motion update).
+  - Full DllBattle disassembly: `objdump -D -b binary -m arm --adjust-vma=0x6F3000
+    out/oras/battle_cro.bin` (regenerable, `out/oras/battle_cro.dis`).
+  - Plan: (a) find the battle task manager (caller of the task updates) and decide between
+    halving each system (Trans* interpolators, seqeditor frame, MsgWin text, gauge) or throttling
+    task updates to even VBlanks; (b) re-measure with turnlen.py until 60+patch ~ 871.
+- **Next** (in order): (1) push `cheats.txt` when `adb devices` shows the Retroid and Azahar is not
+  running, ask the player to test field (NPC pauses, touch-screen sparkles/menus, clouds, NPC/player
+  anims, surf) and, optionally, the battle TEST entry. (2) Battle sequence at 2x: find the battle
+  CRO's per-update waits/counters on `battle_turn.st` (heap scan for u16/u32 countdowns and
+  frame counters while text/HP bar/camera run, then NOP-bisect DllBattle stores; DllBattle code
+  dump: read 0x006F3000+0x10A000 page by page, unmapped pages are zero). Measure a whole turn's
+  length in VBlanks (30 orig vs 60+patch) as the acceptance test. (3) Leftovers seen by rate2x in
+  the field: `0x082997C8` u16 random countdown (86/79/60..., near the player's
+  H3dResMaterialAnim; probably eye blink; not a strh writer), `0x08D21EAC` (NPC area, 7.6/27),
+  `0x0860E6B8` (u32, accelerating). (4) Surf: no bench state yet (Route 103 water north of
+  Oldale is the nearest); wait for the player's report first, STEP/DUR/MOVE may already cover it.
+  (5) MoveActor's accel/turn floats (s1-s3) if start/stop feels fast.
 - Next, from the player's 2x list: NPCs, wind/grass ground effects, bottom-left sparkles and the
   touch-screen menus outside battle, surf. Then battles at 60 (they are 30 fps now).
 - Next (old list, superseded by the player's report above): (1) user test on the Retroid: walking/running speed and smoothness, NPCs (probably also go
@@ -198,7 +298,19 @@ User data on the Retroid:
 | 0x08299568, 0x082B6CDC, 0x08D20738 | player walk animation frame floats (0..13, +1 per update). 0x08299568 is the master (nw::anim controller: frame, prev, +8 loop end 14, +0xC step 1.0 = anim+0x20 of an object at 0x08299548); the other two are copies |
 | 0x003C15C4 | nw::anim `SetStepFrame(anim, float s0)`: anim+0x20 = step, then the +0xE0/+0xC0 chain. Callers: field CRO thunk 0x006F4E90 (12 sites) and code.bin 0x457948, 0x46FA88, 0x472D14, 0x4767BC, 0x477618, 0x477FF0 |
 | 0x006F4E90 | field CRO import thunk to SetStepFrame (`ldr pc,[pc,#-4]` + word at 0x006F4E94) |
-| 0x00579604-0x0057A000 | zero padding at the end of code.bin text (executable): patch caves (CAVE_DUR 0x579610, CAVE_ANIM 0x579640, CAVE_MOVE 0x579680; free from 0x5796A8) |
+| 0x00579604-0x0057A000 | zero padding at the end of code.bin text (executable): patch caves, laid out by `patch60.layout()` from 0x579610 (16-byte aligned, in HOOKS order) |
+| 0x08C650C3 | sys+0xF: unused padding; the patch's REQ hook stores `request ^ 1` there (0 = the game asked for 30 Hz) |
+| 0x00108A9C | FrameSystem_Run `mov r0,#2` (only runs when a mode request is pending): REQ hook |
+| 0x003AE5F4 | proj::motion anim frame advance: frame(+0x14) += step(+0x20) (`vldr s2,[r0,#32]` at 0x3AE618 = STEP hook), then SetFrame 0x0054EA14 / 0x0054EDCC (`vstr s0,[r0,#16]` 0x54EB4C) |
+| 0x003BF9C4 | proj::motion character `Update(float delta)`; thunk words DllField 0x006F4ED4, DllBattle 0x006F496C; code.bin caller 0x00477580 |
+| 0x005DEB70 | vtable `proj::motion::BaseMotionCharacter` |
+| 0x0014D618 | app nw::lyt anim updater: per slot (0x2C, array [obj+0xA8], count [obj+0xAC]) frame += step [slot+0x1C]; LYT hook 0x0014D688 |
+| 0x005DBBE0 | vtable `nw::lyt::AnimTransformBasic` (frame at +0x10) |
+| 0x0048BCEC | skybox / FloatCloud layer update: angles +8/+12 += s16; SKY hook 0x0048BD60. Vtable `xy_system::skybox::FloatCloud` 0x005E1298 |
+| 0x0076C75C | DllField: looping anim clocks of a field object list ([r5+0x6C][i] += [r5+0x70]); FTIME hook 0x0076C760 |
+| 0x007CEB38 | DllField move-code wait command: u16 timer at work+0xC, -1 per update; WAIT hook 0x007CEB60 |
+| 0x006F3000 (battle) | DllBattle CRO (size 0x10A000) at the same base as DllField; DllBackGround at 0x00815000 (0x9000). Heap alias in battle_menu: +0x07951000 |
+| 0x006F4CE8 | DllBattle import thunk to SetStepFrame (2 callers) |
 | 0x004DDBF8 | `MoveActor(actor, r1, r2, r3, s0 speed, s1, s2, s3, stack...)`: free movement of field actors, s0 = per-update speed. 19 callers 0x4DF240..0x4E320C (one per speed kind) |
 | 0x004E2A94 | stick walk speed: s0 = factor * 18/7 (literal 0x004E2B0C), clamped 1.0..18/7, then MoveActor |
 | 0x004DC500 | getter: actor+0x864 vector (velocity read by the CRO switch for motion 0xFE) |
@@ -233,5 +345,18 @@ User data on the Retroid:
   it. Grid movement here is "duration in updates" + lerp, so the knob is the duration.
 - Bench RAM access goes through Azahar's page table found by scanning the process (the libretro memory
   and cheat APIs are stubs). Writing code pages does not reach compiled JIT blocks: use IPS for code.
+- **rate2x first, bisect second.** `notes/rate2x.py <state>` lists what is still 2x after the
+  patch in ~3 min; pick a value, `notes/trace.py` it, peek around it for a vtable (RTTI names are
+  in code.bin: `w(vt-4)` -> type info, `+4` -> mangled name), then NOP-bisect its writer with
+  `notes/nopbisect.py` (chunks of 48-160 run 3 in parallel; crashing chunks are split and
+  reported; a 75 s timeout catches guests that crash into an exception loop).
+- A guest that crashes after a bad NOP logs an exception dump per instruction: `azahar.log` once
+  reached 126 GB and filled the disk. `emu3ds` now caps it at 20 MB. Never keep many full heap
+  snapshots either (each is ~15 MB; 300 of them = 4.4 GB).
+- Look for the step at its consumer, not at its setter: the player anim step is re-set every
+  update by SetStepFrame, but every motion anim goes through one adder (0x3AE5F4). Halving a
+  consumer that everyone uses (with the boost gate) fixed thousands of battle values at once.
+- Both DllField and DllBattle load at 0x006F3000: CRO hooks must check the original word (the cheat
+  does with type 5; bench scripts must use `patch60.apply`).
 - Azahar's software renderer crashes on ORAS's opening cinematic (unchecked texture reads); the bench
   survives it only thanks to `swguard`. Heavy 3D scenes run at ~8 fps on the bench: work from states.

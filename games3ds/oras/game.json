@@ -2,7 +2,7 @@
   "name": "Pokemon Omega Ruby (v1.0)",
   "gameid": "000400000011C400",
   "status": "wip",
-  "completion": 25,
+  "completion": 40,
   "cheats": "games3ds/oras/cheats.txt",
-  "summary": "Real 60 fps in the overworld (work in progress): walking/running and field animations at the original speed; NPCs, effects, surf and battles still to do."
+  "summary": "Real 60 fps in the overworld (work in progress): walking, NPCs, map, sky and 3D animations at the original speed; battles still run 2x (separate test entry, off by default)."
 }
