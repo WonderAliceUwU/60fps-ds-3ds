@@ -10,6 +10,7 @@ export the public per-game cheat files.
     {"name": "Spider-Man - Web of Shadows (USA)", "rom": "roms/....nds",
      "gameid": "CS5E 87DEB62E", "folder": "60 FPS",
      "status": "done" | "wip", "summary": "one line for players",
+     "completion": 85,                    # optional: % done, shown in the README table
      "known_issues": ["optional", "list"],
      "guard": ["02000DF8", "F0096325"],   # optional, see below
      "blocks": true}                      # optional: deliver runs of writes as block writes (type E)
@@ -318,6 +319,7 @@ def render_md(short: str, g: dict, groups) -> str:
         out += [g["summary"], ""]
     out += [
         f"- **Status:** {STATUS.get(status, status)}",
+        *([f"- **Completion:** {g['completion']}%"] if "completion" in g else []),
         f"- **Game ID:** `{g['gameid']}`",
         f"- **Codes:** {len(codes)} lines in {len(chunks)} part{'s' if len(chunks) > 1 else ''}",
         f"- **melonDS import file:** [{safe_filename(title)}.xml]({quote(safe_filename(title))}.xml)",
@@ -407,11 +409,29 @@ def export() -> None:
             os.remove(path)
             print(f"removed stale {os.path.relpath(path, ROOT)}")
 
-    table = [TABLE_START, "| Game | Status | Game ID | Cheat |", "|---|---|---|---|"]
+    # 3DS games (games3ds/<g>/game.json, Azahar Gateway cheats in games3ds/<g>/cheats.txt)
+    for gj in sorted(glob.glob(os.path.join(ROOT, "games3ds", "*", "game.json"))):
+        g = json.load(open(gj, encoding="utf-8"))
+        if g.get("status") in STATUS:
+            rows.append((g["name"], None, g))
+            print(f"{os.path.basename(os.path.dirname(gj))}: 3DS row")
+
+    def completion(g):
+        c = g.get("completion")
+        return "—" if c is None else f"{c}%"
+
+    table = [TABLE_START, "| Game | System | Status | Completion | Game ID | Cheat |",
+             "|---|---|---|---|---|---|"]
     for title, base, g in sorted(rows, key=lambda r: r[0].lower()):
-        q = quote(base)
-        table.append(f"| {title} | {STATUS_SHORT[g['status']]} | `{g['gameid']}` | "
-                     f"[code](cheats/{q}.md) · [melonDS .xml](cheats/{q}.xml) |")
+        if base is None:
+            link = f"[Azahar cheats]({quote(g['cheats'])})"
+            system = "3DS"
+        else:
+            q = quote(base)
+            link = f"[code](cheats/{q}.md) · [melonDS .xml](cheats/{q}.xml)"
+            system = "DS"
+        table.append(f"| {title} | {system} | {STATUS_SHORT[g['status']]} | {completion(g)} | "
+                     f"`{g['gameid']}` | {link} |")
     table.append(TABLE_END)
     readme = open(README, encoding="utf-8").read()
     if TABLE_START not in readme:

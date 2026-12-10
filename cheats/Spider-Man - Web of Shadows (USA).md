@@ -4,6 +4,7 @@
 Runs the game at 60 fps instead of 30, with physics, enemies and timers rescaled so it plays at the original speed.
 
 - **Status:** Work in progress: measured in DeSmuME only, not checked on a device yet
+- **Completion:** 90%
 - **Game ID:** `CS5E 87DEB62E`
 - **Codes:** 153 lines in 9 parts
 - **melonDS import file:** [Spider-Man - Web of Shadows (USA).xml](Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.xml)

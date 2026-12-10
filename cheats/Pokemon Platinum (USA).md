@@ -4,6 +4,7 @@
 Runs the game at 60 fps instead of 30.
 
 - **Status:** Work in progress: measured in DeSmuME only, not checked on a device yet
+- **Completion:** 85%
 - **Game ID:** `CPUE D074D1B3`
 - **Codes:** 212 lines in 9 parts
 - **melonDS import file:** [Pokemon Platinum (USA).xml](Pokemon%20Platinum%20%28USA%29.xml)

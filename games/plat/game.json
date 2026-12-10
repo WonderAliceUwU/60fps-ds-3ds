@@ -4,6 +4,7 @@
   "gameid": "CPUE D074D1B3",
   "folder": "60 FPS",
   "status": "wip",
+  "completion": 85,
   "summary": "Runs the game at 60 fps instead of 30.",
   "travel": [
     {

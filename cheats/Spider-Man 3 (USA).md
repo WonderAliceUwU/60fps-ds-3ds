@@ -4,6 +4,7 @@
 Runs the game at 60 fps instead of 30. The engine scales its own physics; extra fixes keep jumps, punches and touch gestures as in the original.
 
 - **Status:** Work in progress: measured in DeSmuME only, not checked on a device yet
+- **Completion:** 70%
 - **Game ID:** `AQ3E C38FB991`
 - **Codes:** 195 lines in 11 parts
 - **melonDS import file:** [Spider-Man 3 (USA).xml](Spider-Man%203%20%28USA%29.xml)

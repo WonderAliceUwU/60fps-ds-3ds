@@ -4,5 +4,6 @@
   "gameid": "AQ3E C38FB991",
   "folder": "60 FPS",
   "status": "wip",
+  "completion": 70,
   "summary": "Runs the game at 60 fps instead of 30. The engine scales its own physics; extra fixes keep jumps, punches and touch gestures as in the original."
 }

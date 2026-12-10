@@ -4,6 +4,7 @@
   "gameid": "CS5E 87DEB62E",
   "folder": "60 FPS",
   "status": "wip",
+  "completion": 90,
   "summary": "Runs the game at 60 fps instead of 30, with physics, enemies and timers rescaled so it plays at the original speed.",
   "known_issues": [
     "Wall jump with a short press goes lower than in the original.",
