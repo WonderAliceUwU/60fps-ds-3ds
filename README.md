@@ -17,8 +17,8 @@ One file per game in [`cheats/`](cheats/): open it, copy the code (or import the
 | Spider-Man 3 (USA) | DS | Work in progress | 70% | `AQ3E C38FB991` | [code](cheats/Spider-Man%203%20%28USA%29.md) · [melonDS .xml](cheats/Spider-Man%203%20%28USA%29.xml) |
 <!-- cheats-table:end -->
 
-"Work in progress" codes were only measured in an emulator on a PC and may still have bugs.
-"Completion" is a rough estimate of how much of the game already plays right at 60 fps.
+"Work in progress" codes were measured in an emulator on a PC and a Retroid Pocket Duo and may still have bugs, but they work.
+"Completion" is a rough estimate of how much of the game already plays right at 60 fps (and some parts may still be locked to 30fps).
 
 ## How it is made
 
