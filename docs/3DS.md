@@ -1,4 +1,4 @@
-# 3DS (pending, e.g. Hatsune Miku Project Mirai DX)
+# 3DS
 
 The tools in this workshop are for DS. A 3DS game changes almost everything:
 
@@ -7,7 +7,7 @@ The tools in this workshop are for DS. A 3DS game changes almost everything:
 | CPU | ARM9 at 67 MHz | ARM11 MPCore (ARMv6K) |
 | Emulator on the Retroid | melonDS | Azahar (`/sdcard/Azahar` folder) |
 | Patch format | AR XML imported in melonDS | Gateway/AR cheats in `Azahar/cheats/<titleID>.txt`, or IPS patches to `code.bin` (`load/mods/<titleID>/exefs/code.ips`) |
-| Test bench | headless py-desmume | no Python equivalent: Azahar's GDB stub, or manual tests |
+| Test bench | headless py-desmume (`tools/ds.py`) | Azahar libretro core via ctypes (`games3ds/tools/emu3ds.py`) |
 | Static analysis | `rom.py` | extract `code.bin` (e.g. 3dstool or ctrtool) and Ghidra |
 
 Idea for Project Mirai DX: it is a rhythm game, so note timing almost certainly follows the audio or
@@ -15,4 +15,58 @@ real time, and gameplay logic may not need rescaling. The limiter alone might be
 VSync wait, `gspWaitForVBlank` x2 or `svcSleepThread`), then check animations and sync.
 A community 60 fps patch may already exist: look for it before starting.
 
-When it starts: create a separate `games3ds/` with its own flow; don't mix it with the DS tools.
+3DS work lives in `games3ds/` with its own tools; don't mix it with the DS tools.
+
+## Test bench (`games3ds/tools/emu3ds.py`)
+The Azahar libretro core loaded in-process with ctypes: no window, no GPU, deterministic.
+
+Setup (once; binary stays out of git, ~7.5 MB zip):
+```bash
+mkdir -p out/azahar && cd out/azahar && curl -sLO https://github.com/azahar-emu/azahar/releases/download/2127.1/azahar-libretro-macos-arm64-2127.1.zip && unzip -o azahar-libretro-macos-arm64-2127.1.zip && rm azahar-libretro-macos-arm64-2127.1.zip
+```
+Tested with release 2127.1 (`out/azahar/azahar_libretro.dylib`, arm64).
+
+```python
+import sys; sys.path.insert(0, "games3ds/tools")
+from emu3ds import Emu3DS
+emu = Emu3DS("roms/Pokemon Omega Ruby.3ds")   # boots in ~0.1 s
+emu.run(600)                                   # 600 VBlanks; ~40 fps on this Mac (software renderer)
+emu.run(5, keys="DOWN"); emu.run(5, keys="A+R")  # held keys; names in emu3ds.KEYS (ZL/ZR = L2/R2)
+emu.save_state("games3ds/oras/states/1.st")    # retro_serialize, xz -> 1.st.xz (~7 MB)
+emu.load_state("games3ds/oras/states/1.st")
+emu.read(0x08C650C1, "u8"); emu.write(0x08C650C1, 1, 1); emu.read_bytes(addr, n)
+emu.screenshot("out/oras/shot.png")            # 400x480: top screen above bottom screen
+```
+- One frame = one `retro_run()` = one 3DS VBlank, like `ds.py`. Replaying from a state is
+  deterministic (same framebuffer after the same frames and inputs).
+- **RAM access.** The core's `retro_get_memory_data`/`retro_get_memory_size` return NULL/0 and
+  `retro_cheat_set` is an empty function, so neither works. Instead `emu3ds` finds the emulator's own
+  page table (`Memory::PageTable::pointers`: 2^20 host pointers, one per 4 KiB guest page) by scanning
+  the process: it finds the host copy of code.bin's first page (guest 0x00100000), then the 8-byte slot
+  pointing at it, and checks the neighbours. Takes ~4 s once (cached; redone after `load_state`).
+  Every mapped guest virtual address works: code 0x001xxxxx, heap 0x08xxxxxx, linear heap. The GDB
+  stub was not needed.
+- Writes to **code** pages are not seen by already-compiled JIT blocks; patch code with an IPS mod
+  or a hook instead. Data writes (heap) take effect immediately.
+- Core options are set in `emu3ds.OPTIONS` (Software renderer, CPU JIT, HLE audio, Old 3DS, English,
+  1x, default layout); override with `Emu3DS(rom, options={...})`. Core logs: `out/azahar/azahar.log`.
+- The emulated SD/NAND is `out/azahar/save/Azahar/` (local only, never uploaded). A game save goes in
+  `sdmc/Nintendo 3DS/000.../000.../title/00040000/<tid low>/data/00000001/main`. The game reads it at
+  boot, so states made without a save stay valid but booting with one skips the language menu.
+- **Software renderer crash and `swguard`.** Azahar's software rasterizer reads textures with no
+  bounds check. In ORAS's opening cinematic it reads far outside the emulated memory and the process
+  died (SIGSEGV in thread "SwRenderer workers", core offset 0xbb215c, Old and New 3DS alike).
+  Reserving the host gaps did not help (they move as memory is freed). `games3ds/tools/swguard.c`
+  (built by `emu3ds` with clang into `out/azahar/swguard.dylib`) installs a SIGSEGV handler: a
+  faulting load inside the core's `__text` on a SwRenderer thread returns 0 and is skipped. Only pixel
+  values change, never emulated CPU state. `emu._guard.swguard_count()` says how many were absorbed.
+  dynarmic prints a line per fault on C stderr, which `emu3ds` sends to `out/azahar/stderr.log`
+  (set `EMU3DS_VERBOSE=1` to keep it on the terminal).
+- Speed: ~40 fps in light scenes, ~8 fps on 3D-heavy ones (title screen, cinematics); boot to the
+  overworld takes a few minutes, so always start from a state.
+- One `Emu3DS` per process (libretro cores are singletons). `close()` runs at exit; without it the
+  core's threads call into a finalizing Python and crash.
+- Circle pad: `emu.stick = (x, y)`, each -1.0..1.0 (y +1 = down), tested (ORAS free movement).
+- Not done yet: touch input is wired (`emu.touch = (x, y)` on the bottom screen) but untested; no
+  `on_exec`/`on_write` hooks (would need the GDB stub or JIT hooks); no cheats (Gateway codes would
+  have to be applied by hand with `write`).
