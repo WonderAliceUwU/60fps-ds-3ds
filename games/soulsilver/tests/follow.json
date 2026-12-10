@@ -1,0 +1,35 @@
+{
+ "description": "Chikorita following (state 3), real time: idle 30 frames (the load fallback settles at 30 in DeSmuME), then walk down 3 tiles: no slow motion",
+ "state": "states/3.dst",
+ "watch": {
+  "z": [
+   "022A1FDC",
+   "s32"
+  ],
+  "fz": [
+   "022A2108",
+   "s32"
+  ],
+  "fdraw": [
+   "022A216C",
+   "s32"
+  ]
+ },
+ "relative": [
+  "z",
+  "fz",
+  "fdraw"
+ ],
+ "every": 4,
+ "frames": 140,
+ "inputs": [
+  [
+   30,
+   60,
+   "DOWN"
+  ]
+ ],
+ "count": {
+  "steps": "02000E28"
+ }
+}

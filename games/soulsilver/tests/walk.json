@@ -1,0 +1,10 @@
+{
+ "description": "walk down 3 tiles in New Bark Town (state 1, player z fx32)",
+ "state": "states/1.dst",
+ "watch": {"z": ["022A1FDC", "s32"]},
+ "relative": ["z"],
+ "count": {"steps": "02000E28"},
+ "every": 4,
+ "frames": 90,
+ "inputs": [[2, 50, "DOWN"]]
+}

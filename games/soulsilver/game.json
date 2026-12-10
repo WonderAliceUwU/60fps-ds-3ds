@@ -1,0 +1,23 @@
+{
+  "name": "Pokemon SoulSilver",
+  "rom": "roms/Pokemon SoulSilver.nds",
+  "gameid": "IPGE 2D5118CA",
+  "folder": "60 FPS",
+  "status": "wip",
+  "summary": "Runs the game at 60 fps instead of 30.",
+  "completion": 65,
+  "travel": [
+    {
+      "addr": "02000DF8",
+      "on": "E006",
+      "off": "D106",
+      "size": 2,
+      "what": "main loop: skip the extra VBlank wait (2x game speed)"
+    }
+  ],
+  "guard": [
+    "020041C8",
+    "30941C20"
+  ],
+  "blocks": true
+}

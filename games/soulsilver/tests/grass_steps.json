@@ -1,0 +1,30 @@
+{
+ "description": "Route 29 (state 4): walk down 2 tiles into tall grass with Chikorita following, by game steps (a 3rd tile hits a wild encounter in the original only: RNG differs at 60)",
+ "state": "states/4.dst",
+ "watch": {
+  "z": [
+   "022A1FDC",
+   "s32"
+  ],
+  "fz": [
+   "022A2108",
+   "s32"
+  ]
+ },
+ "relative": [
+  "z",
+  "fz"
+ ],
+ "counter": "exec:02000E28",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 4,
+ "frames": 110,
+ "inputs": [
+  [
+   1,
+   16,
+   "DOWN"
+  ]
+ ]
+}

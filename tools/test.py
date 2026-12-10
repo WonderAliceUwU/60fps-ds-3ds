@@ -21,6 +21,7 @@ Test format (paths relative to the game folder):
                                          // versions take the same random branch (the patch calls the
                                          // RNG twice as often). Not on an address used by "count".
   "counter": "02296248",                 // the game's global step counter: gives real steps/s
+                                         // ("exec:02000E28" = times that address runs, once per step)
   "axis": "steps",                       // "time" (default, frame by frame) or "steps" (step k vs step 2k)
   "inputs_in_steps": true,               // with axis "steps": input start/duration in original steps
   "factor": 2,                           // patched steps per original step for axis "steps"
@@ -70,7 +71,12 @@ def one_run(emu: Emu, spec: dict, gdir: str, codes, label: str):
     emu.load_state(os.path.join(gdir, state))
     emu.set_codes(codes)
     watch = {k: (parse_addr(a), typ) for k, (a, typ) in spec.get("watch", {}).items()}
-    if "counter" in spec:
+    gexec = [0]
+    gexec_addr = None
+    if "counter" in spec and str(spec["counter"]).startswith("exec:"):
+        gexec_addr = parse_addr(spec["counter"][5:])
+        emu.on_exec(gexec_addr, lambda _e: gexec.__setitem__(0, gexec[0] + 1))
+    elif "counter" in spec:
         watch["_G"] = (parse_addr(spec["counter"]), "u32")
     counts = {k: 0 for k in spec.get("count", {})}
     for name, addr in spec.get("count", {}).items():
@@ -83,10 +89,13 @@ def one_run(emu: Emu, spec: dict, gdir: str, codes, label: str):
     trace = []
     in_steps = spec.get("axis") == "steps" and spec.get("inputs_in_steps")
     factor = spec.get("factor", 2) if label == "patch" else 1
-    gaddr = parse_addr(spec["counter"]) if "counter" in spec else None
-    g0 = emu.read(gaddr) if gaddr else 0
+    gaddr = parse_addr(spec["counter"]) if "counter" in spec and gexec_addr is None else None
+
+    def gread():
+        return gexec[0] if gexec_addr is not None else emu.read(gaddr)
+    g0 = gread() if "counter" in spec else 0
     for f in range(spec["frames"]):
-        now = (emu.read(gaddr) - g0) / factor if in_steps else f
+        now = (gread() - g0) / factor if in_steps else f
         held = []
         for start, dur, keys in inputs:
             if start <= now < start + dur:
@@ -101,10 +110,15 @@ def one_run(emu: Emu, spec: dict, gdir: str, codes, label: str):
         else:
             emu.e.input.touch_release()
         emu.step(held)
-        trace.append({k: emu.read(a, typ) for k, (a, typ) in watch.items()})
+        row = {k: emu.read(a, typ) for k, (a, typ) in watch.items()}
+        if gexec_addr is not None:
+            row["_G"] = gexec[0]
+        trace.append(row)
         if f in shots:
             name = os.path.splitext(os.path.basename(spec["_path"]))[0]
             emu.screenshot(os.path.join(ROOT, "out", f"{name}_{label}_f{f}.png"))
+    if gexec_addr is not None:
+        emu.on_exec(gexec_addr, None)
     for addr in list(spec.get("count", {}).values()) + [p[0] for p in spec.get("poke_on_exec", [])]:
         emu.on_exec(parse_addr(addr), None)
     return trace, counts
