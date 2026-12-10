@@ -1,0 +1,10 @@
+{
+ "description": "run (B+LEFT) in Nuvema Town (player map object x, fx32)",
+ "state": "states/2.dst",
+ "watch": {"x": ["02252728", "s32"]},
+ "relative": ["x"],
+ "count": {"steps": "02188758"},
+ "every": 4,
+ "frames": 80,
+ "inputs": [[2, 40, "LEFT+B"]]
+}

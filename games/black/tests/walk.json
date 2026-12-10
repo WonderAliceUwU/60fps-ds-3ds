@@ -1,0 +1,10 @@
+{
+ "description": "walk down 3 tiles in Nuvema Town (player map object z, fx32, 1 tile = 0x10000); logic steps counted at the field update",
+ "state": "states/2.dst",
+ "watch": {"z": ["02252730", "s32"]},
+ "relative": ["z"],
+ "count": {"steps": "02188758"},
+ "every": 4,
+ "frames": 90,
+ "inputs": [[2, 44, "DOWN"]]
+}

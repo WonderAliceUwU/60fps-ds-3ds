@@ -1,0 +1,9 @@
+{
+ "description": "event timing: walk onto the bedroom stairs (warp event: fade, field close, load downstairs, mom's scene). Watches the screen fade and counts field closes and logic steps",
+ "state": "states/3.dst",
+ "watch": {"bright": ["0400006C", "u16"]},
+ "count": {"steps": "02188758", "close": "0201452A"},
+ "every": 4,
+ "frames": 240,
+ "inputs": [[0, 16, "RIGHT"], [16, 30, "UP"]]
+}

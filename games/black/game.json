@@ -1,0 +1,14 @@
+{
+  "name": "Pokemon Black",
+  "rom": "roms/Pokemon Black.nds",
+  "gameid": "IRBO 106820A5",
+  "folder": "60 FPS",
+  "status": "wip",
+  "summary": "Smooth 60 fps overworld (camera and characters interpolated; game speed unchanged).",
+  "guard": [
+    "02005168",
+    "F000F941"
+  ],
+  "blocks": true,
+  "completion": 55
+}

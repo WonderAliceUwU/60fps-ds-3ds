@@ -28,8 +28,14 @@ def load(gdir):
 
 def blobs(rom):
     """[(name, ram_address, bytes)] of the decompressed ARM9 code."""
-    arm9 = rom.loadArm9()
-    out = [("arm9", rom.arm9RamAddress, arm9.save(compress=False))]
+    try:
+        arm9 = rom.loadArm9().save(compress=False)
+    except struct.error:
+        # Some ROMs (e.g. Pokemon Black) have a copy table ndspy can't parse: use the raw
+        # decompressed file. Addresses are right up to the autoload sections (ITCM/DTCM).
+        import ndspy.codeCompression
+        arm9 = ndspy.codeCompression.decompress(rom.arm9)
+    out = [("arm9", rom.arm9RamAddress, arm9)]
     for oid, ov in sorted(rom.loadArm9Overlays().items()):
         out.append((f"ov{oid:03d}", ov.ramAddress, ov.data))
     return out
