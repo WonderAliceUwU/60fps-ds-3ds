@@ -71,8 +71,13 @@ ODD = """
 9:
 """
 
-TVEC_SRC = GATE + """
-    mov   r7, r3
+# TransVec::Start dur (r3): x2 when boosted. Bit 31 set = "already in per-update units of a
+# gated caller" (set by APPEAR): cleared and not doubled.
+TVEC_SRC = """
+    movs  r7, r3
+    bicmi r7, r7, #0x80000000
+    bxmi  lr
+""" + GATE + """
     lsleq r7, r7, #1
     bx    lr
 """
@@ -160,6 +165,34 @@ HOOKS = {
     tst   ip, #1
     movne r1, #0
 1:  ldr   pc, =0x003C4F98
+"""),
+    # code.bin task manager 0x3A76C4 (list of {work, fn} nodes, `blx r2` = one call per task per
+    # update), run only by BattleViewSystem (0x73C350, [view+0x194]+4; not used in the field).
+    # Battle view tasks are per-update: delay counters (0x76FA38: -1 per call, e.g. the 30-update
+    # wait in the Poke Ball send-out), ball throw / send-out steps. Odd VBlanks skip each task when
+    # boosted. Hook on the `blx r2` at 0x3A76F4 (lr = 0x3A76F8 for the tail call).
+    "TASK": (0x003A76F4, 0xE12FFF32, "bl", GATE + ODD + """
+    bxeq  r2
+    bx    lr
+"""),
+    # The Pokemon appearance task 0x7775A0 (DllBattle, gated by TASK) starts a TransVec at
+    # work+0x10 with dur 5 (`mov r3,#5` at 0x777A50, then TransVec::Start 0x7C9C58) and updates it
+    # itself, so TVEC's doubling would make it 2x slow: mark the dur (bit 31) so TVEC keeps it.
+    "APPEAR": (0x00777A50, 0xE3A03005, "bl", """
+    mov   r3, #5
+    orr   r3, r3, #0x80000000
+    bx    lr
+"""),
+    # DllBattle battle camera (update ends 0x72A9F4): camera animation frame +0x1B0 += step
+    # +0x1B8 per update (end +0x1B4, loop flag +0x1BC); the anim drives the camera position
+    # (SetPosition 0x393250 from 0x72A8A4). Its curves contain hard cuts (keys on consecutive
+    # frames), so a x0.5 step showed a half-way shot for 1 VBlank at each cut: instead the step
+    # runs on even VBlanks only when boosted (the original's frames). Hook `vadd.f32 s0,s0,s2`.
+    "CAM": (0x0072A9C0, 0xEE300A01, "bl", GATE + ODD + """
+    beq   1f
+    vsub.f32 s2, s2, s2
+1:  vadd.f32 s0, s0, s2
+    bx    lr
 """),
     "H3D": (0x00382128, 0xEDD01A0C, "bl", """
     vldr  s3, [r0, #48]
@@ -288,6 +321,17 @@ HOOKS = {
     msr   CPSR_f, #0
     bx    lr
 """),
+    # DllField 0x7CE720..0x7CE79C: free-movement (circle pad) walk anim step = |actor velocity|
+    # * consts, clamped (min [pc] s16, max s1), stored at +0x1DC and passed to SetStepFrame. MOVE
+    # already halves the velocity and STEP halves the frame advance again, so with the pad
+    # tilted a little (below the clamp) the walk anim ran at 1/4 speed per update (1/2 the
+    # original per VBlank). Step x2 when boosted, before the clamp. Hook `vmul.f32 s0,s0,s2`.
+    "WSTEP": (0x007CE76C, 0xEE200A01, "bl", """
+    vmul.f32 s0, s0, s2
+""" + GATE + """
+    vaddeq.f32 s0, s0, s0
+    bx    lr
+"""),
     # gfl::ui::Device update (0x3702B0): the latched trigger/repeat buffers are refreshed only
     # when VBlank counter [+0x18] % divisor == 0, divisor = byte table 0x6173F8 [frame rate +0x14]
     # (1 at 60 fps, 2 at 30 fps): at 30 Hz a press stays latched for 2 VBlanks, so with updates
@@ -295,11 +339,31 @@ HOOKS = {
     # the engine actually runs at 60 Hz ([sys+0xD] == 0) the divisor is 1.
     "INPUT1": (0x0037032C, 0xE7D81000, "bl", INPUT_SRC),
     "INPUT2": (0x0037053C, 0xE7D81000, "bl", INPUT_SRC),
+    # STEP: field::mmodel::Move3DModel (vtable 0x7FAC18, DllField) with < 64 anim curves (u16
+    # [r0+0x24]; characters have 0x6C..0x125) are effect/prop models such as the Littleroot
+    # sparkles, whose curves have a key on every frame with abrupt changes: evaluated at x.5 they
+    # show a half-way pose (flicker every 6th VBlank). For those the full step runs on even
+    # VBlanks only (integer frames, the original's 30 fps cadence); everything else gets x0.5.
     "STEP": (0x003AE618, 0xED901A08, "bl", """
     vldr  s2, [r0, #32]
 """ + GATE + """
     bxne  lr
-    vpush {s3}
+    push  {r1}
+    ldr   ip, [r0]
+    ldr   r1, =0x007FAC18
+    cmp   ip, r1
+    pop   {r1}
+    bne   2f
+    ldrh  ip, [r0, #0x24]
+    cmp   ip, #0x40
+    bhs   2f
+    ldr   ip, =0x08C3BEB4
+    ldr   ip, [ip]
+    tst   ip, #1
+    bxeq  lr
+    vsub.f32 s2, s2, s2
+    bx    lr
+2:  vpush {s3}
     vldr  s3, half
     vmul.f32 s2, s2, s3
     vpop  {s3}

@@ -2,7 +2,12 @@
   "name": "Pokemon Omega Ruby (v1.0)",
   "gameid": "000400000011C400",
   "status": "wip",
-  "completion": 40,
-  "cheats": "games3ds/oras/cheats.txt",
-  "summary": "Real 60 fps in the overworld (work in progress): walking, NPCs, map, sky and 3D animations at the original speed; battles still run 2x (separate test entry, off by default)."
+  "completion": 60,
+  "cheats": "games3ds/oras/release/README.md",
+  "summary": "Real 60 fps in the overworld and in battles as an Azahar mod (code.ips + cheat): walking, NPCs, map, sky, 3D animations, battle turns and the Poke Ball send-out at the original speed. Surfing and some effects not checked yet.",
+  "cheats_label": "Azahar mod + cheat",
+  "known_issues": [
+    "Surfing not checked yet",
+    "Heavy scenes may drop below 60 on weak devices (the game then runs slower, never faster)"
+  ]
 }

@@ -436,7 +436,7 @@ def _scan(needle: bytes, align: int = 1):
 def _code_page(rom: str) -> bytes:
     """First 4 KiB of the decompressed code.bin (guest 0x00100000), cached in out/azahar/."""
     with open(rom, "rb") as f:
-        f.seek(0x118)
+        f.seek(0x108)  # NCSD media id = title id
         tid = f.read(8)[::-1].hex()
     cache = os.path.join(OUT, f"code-{tid}.page")
     if not os.path.exists(cache):

@@ -21,7 +21,10 @@ MOTB and SEQ are DllBattle imports (read in field.st / battle_menu.st).
 The `bl`/`b` from a CRO to a cave in code.bin is PC-relative, so the mod relies on the CROs being
 mapped at 0x006F3000 (the cheat relied on it too, but checked the original word first).
 
-    .venv/bin/python games3ds/oras/notes/build_mod.py [--install <Azahar user dir>]
+    .venv/bin/python games3ds/oras/notes/build_mod.py [--release] [--install <Azahar user dir>]
+
+--release also writes games3ds/oras/release/ (code.ips + a cheat that applies the CRO hooks
+itself), the public download: no game files; and games3ds/oras/cheats.txt (Sin contornos + it).
 """
 import os
 import shutil
@@ -156,6 +159,43 @@ def enabler_cheat(hooks):
     return "\n".join(lines) + "\n"
 
 
+RELEASE = os.path.join(ROOT, "games3ds", "oras", "release")
+RELEASE_NAME = "60 fps v1.0 (needs code.ips in load/mods), hold R for 30"
+
+
+def release_cheat(hooks):
+    """Public cheat for the release (no game files): every CRO hook written by the cheat, each only
+    while its original word is there (both CROs load at 0x006F3000), then the enabler. Works the
+    same over a mod that already carries patched CROs (the guards then skip the writes)."""
+    lines = [f"[{RELEASE_NAME}]", "D3000000 00000000"]
+    for name, (addr, orig, new) in hooks.items():
+        if P.CRO_LO <= addr < P.CRO_HI:
+            lines += [f"5{addr:07X} {orig:08X}", f"{addr:08X} {new:08X}", "D0000000 00000000"]
+    dur_addr, _, dur_new = hooks["DUR"]
+    motb_addr, _, motb_new = hooks["MOTB"]
+    for addr, word in ((dur_addr, dur_new), (motb_addr, motb_new)):
+        lines += [f"5{addr:07X} {word:08X}", "D3000000 08000000", "20C650C1 00000000",
+                  "DD000000 00000100", "20C650C1 00000001", "D2000000 00000000"]
+    return "\n".join(lines) + "\n"
+
+
+def release():
+    """games3ds/oras/release/: the files a user installs (code.ips is our code only; no CRO files)."""
+    _, hooks = P.layout()
+    dst = os.path.join(RELEASE, TID, "exefs")
+    os.makedirs(dst, exist_ok=True)
+    shutil.copyfile(os.path.join(OUT, TID, "exefs", "code.ips"), os.path.join(dst, "code.ips"))
+    path = os.path.join(RELEASE, TID + ".txt")
+    open(path, "w").write(release_cheat(hooks))
+    # games3ds/oras/cheats.txt (linked from the README): "Sin contornos" + the release cheat. The
+    # old TEST entries and the long all-in-one cheat live in notes/cheats_test.txt
+    # (`patch60.py --cheat --battle`).
+    open(os.path.join(ROOT, "games3ds", "oras", "cheats.txt"), "w").write(
+        "[Sin contornos v1.0]\nD3000000 00000000\n00379EB4 00000000\n00379EB8 00000000\n"
+        "D2000000 00000000\n\n" + release_cheat(hooks))
+    return path
+
+
 def install(user_dir):
     dst = os.path.join(user_dir, "load", "mods", TID)
     shutil.rmtree(dst, ignore_errors=True)
@@ -169,5 +209,7 @@ if __name__ == "__main__":
     ips = os.path.join(OUT, TID, "exefs", "code.ips")
     print(f"code.ips {os.path.getsize(ips)} bytes; {len(report)} hooks")
     print(enabler, end="")
+    if "--release" in sys.argv:
+        print("release:", release())
     if "--install" in sys.argv:
         print("installed to", install(sys.argv[sys.argv.index("--install") + 1]))

@@ -12,7 +12,7 @@ the CRO's heap alias (CRO 0x0076A000 == heap 0x080BB000 in field.st).
 Also measured: the player's walk/run animation frame (nw::anim controller frame at 0x08299568).
 
     .venv/bin/python games3ds/oras/notes/step_60hz.py [frames] [RIGHT,B+RIGHT,STICK]
-(STICK = circle pad full right, e.g. B+STICK)
+(STICK = circle pad full right, e.g. B+STICK; STICK0.3 = tilted 0.3 right)
 """
 import os
 import subprocess
@@ -44,9 +44,9 @@ def child(mode, keys, frames):
         if "60" in mode:
             emu.write(FLAG, 0, 1)
         ks = keys.split("+")
-        if "STICK" in ks:
-            emu.stick = (1.0, 0.0)
-            ks.remove("STICK")
+        for k in [k for k in ks if k.startswith("STICK")]:
+            emu.stick = (float(k[5:] or 1.0), 0.0)
+            ks.remove(k)
         emu.step("+".join(ks) or None)
         xs.append(emu.read(X, "f32"))
         durs.add(emu.read(DUR, "u16"))

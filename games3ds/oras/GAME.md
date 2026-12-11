@@ -399,6 +399,83 @@ User data on the Retroid:
     0x579DC4 (~0x23C bytes of padding left). `cheats.txt` regenerated. `notes/build_mod.py`
     (another session's mod builder) picks up the new hooks (JUMP in DllField.cro, the rest in
     code.ips).
+- 2026-12-11 (session 7, later): **player's Retroid test of the mod** (build of 01:49, 34 hooks): overall
+  good, battles better. Still wrong: (1) sparkles 2x; (2) battle Poke Ball throw / send-out 2x;
+  (3) surf "something different" (maybe lag); (4) slow walking (circle pad tilted a little) anim
+  looks SLOWER at 60 than at 30 (double halving or speed-dependent anim rate?).
+  - New bench state `states/spark.st` (cheats off): the player's own save
+    (a local backup, md5 a859b7bf), booted
+    with a private save dir `out/oras/sparksave` -> Continue: Littleroot, player by his house, the
+    sparkles are on the TOP screen left of the player (around (100..170, 100..160) of the 400x480
+    shot). They are 3D-world glints, not the touch screen.
+  - Measured (bright pixels in that box per VBlank, 120 VBlanks): the sparkle cycle is 24 VBlanks in
+    both orig and 60+patch (so not a plain 2x), but under the patch every 6th VBlank shows a
+    different, extra configuration (stars at other positions / smaller) for 1 VBlank: that flicker
+    reads as "2x". Likely a particle/effect system whose emit or position step still runs per
+    update. rate2x over the heap (0x08000000-0x10000000) finds nothing for it: the effect data is
+    probably outside that range (linear heap?). Next: find the emitter (watch a particle position;
+    scan other regions), then halve its update like PLIFE/H3D.
+  - Hook 0x4DC3E8 (MoveActor area) writes a 3-slot ring index at actor+0x824: not the sparkle.
+  - (5, low priority, after the 2x items) The player sees the intro (pre-title cinematic, title, new-game
+    professor intro) at 30 fps: expected, the enabler forces 60 only while the patched DllField /
+    DllBattle are loaded, and those scenes load other CROs (checked: `[0x7750A0]` != DUR's word in
+    intro.st's first 300 VBlanks and in `states/newgame.st`). Making them 60 at normal speed needs
+    their own gate (detect their CRO by an original word, force 60) plus whatever 2x systems they
+    have (H3D/STEP/LYT/TEXT are global code.bin hooks and already cover much). Measure with
+    `rate2x.py states/newgame.st` (it forces 60 itself) before adding a gate.
+- 2026-12-11 (session 8, later): **public release** (for any Azahar user, no game files):
+  `games3ds/oras/release/` = `000400000011C400/exefs/code.ips` (caves + code.bin hooks) +
+  `000400000011C400.txt` (cheat: writes every CRO hook behind its original-word guard, then the
+  60 Hz enabler on DUR/MOTB) + `README.md` (install steps). `games3ds/oras/cheats.txt` is now public
+  = "Sin contornos" + the release cheat; both are written by `notes/build_mod.py --release` (rerun
+  after any hook change). The TEST entries and the long all-in-one cheat moved to
+  `notes/cheats_test.txt` (regenerate with `patch60.py --cheat --battle`). `game.json` links the
+  README table to `release/README.md` (new optional key `cheats_label` in `tools/codes.py`),
+  completion 60%. Checks: `notes/relbattle.py` (battle_turn.st with only code.ips + the release
+  cheat): all 16 DllBattle hooks written, flag 0, turn 867. `notes/relcheck.py <save dir>` (boot
+  with only code.ips + the cheat), 6000 VBlanks into the field: caves 506/506, code.bin hooks 14/14, all 8 DllField
+  hooks, flag 0 (the 16 DllBattle ones are checked by relbattle.py). It segfaulted before because it re-scanned
+  the page table every VBlank (`emu._pt = None`), now removed.
+  The player's own Retroid keeps the full mod (patched CROs) + enabler: same effect.
+- 2026-12-11 (session 8): **the player's mod report, items 1-3 fixed on the bench** (38 hooks; mod
+  rebuilt, not pushed: Retroid not plugged in). Enabler unchanged (DUR/MOTB caves did not move).
+  - Sparkles (`spark.st`, `notes/t_spark.py orig|patch N [names]`: per-VBlank bright pixels of the
+    sparkle box + montage `out/oras/spark/<mode>.png`): the sparkle is a DllField
+    `field::mmodel::Move3DModel` (vtable 0x7FAC18, the same class as the player and NPC models) with
+    a 12-frame loop anim, 0x2B curves, keys on every frame with abrupt changes. Driven by STEP:
+    the x0.5 step evaluated it at x.5 = a half-way pose on every 6th VBlank. STEP now runs the full
+    step on even VBlanks only for Move3DModel with < 0x40 curves (u16 [obj+0x24]; characters
+    have 0x6C..0x125): orig and patch sequences now identical. Freezing the frame float
+    (obj+0x14 = 0x08299BA8 in spark.st) freezes the sparkle: that is how it was confirmed.
+  - Slow walk (`notes/t_slowwalk.py orig|patch <stick x>`; also `step_60hz.py 60 STICK0.5`):
+    with the pad at 0.5 the walk anim ran 0.56 frames/VBlank vs 1.14 orig (double halving). DllField
+    0x7CE720..0x7CE79C sets the free-movement walk anim step = |velocity| * consts (clamped) and
+    calls SetStepFrame; MOVE had already halved the velocity and STEP halves again. New hook
+    **WSTEP** 0x7CE76C (x2 before the clamp). Now 0.50/0.51, 1.12/1.14, 2.385/2.385 at 0.4/0.5/0.7.
+    Full tilt was clamped before, so unchanged. (At full tilt the patch starts ~4 VBlanks ahead:
+    the known MoveActor acceleration, not touched.)
+  - Battle send-out (`TURN_STATE=battle_intro turnlen.py`; drift map `drift.py child` on
+    battle_intro): intro to the command menu 617 orig, was 543, now ~610-617 (a fixed ~7-9
+    VBlank lead from 1-2 VBlank latencies before the throw). Three causes:
+    (a) **TASK**: code.bin task manager 0x3A76C4 (only BattleViewSystem 0x73C350 runs it; field
+    never does) calls each task per update, e.g. the 30-update delay 0x76FA38 before the send-out.
+    Hook on its `blx r2` (0x3A76F4): odd VBlanks skip every task when boosted.
+    (b) **CAM**: DllBattle battle camera anim frame +0x1B0 += step +0x1B8 (0x72A9C0), position via
+    SetPosition 0x393250 from 0x72A8A4. Step only on even VBlanks: a x0.5 step showed a half-way
+    shot for 1 VBlank at hard cuts (the curves have cuts, like the sparkles).
+    (c) **APPEAR**: the Pokemon appearance task 0x7775A0 (gated by TASK) starts a TransVec with
+    dur 5 at 0x777A50 and updates it itself: TVEC's doubling made it 2x slow (+10 VBlanks). APPEAR
+    sets bit 31 of that dur; TVEC_SRC now clears the bit and skips the doubling.
+    Battle turn (`turnlen.py patch`) 866/869 with all of it.
+  - Surf (item 4): not measured. No bench state near the sea; driving from `ledge.st` through
+    Oldale to Route 103 hit tall grass/bush encounters and ledges. Asked the player for a save standing
+    by the sea (or a state with Surf). The player suggested a water town to the south.
+  - Regressions: `step_60hz.py 60` X ratios 0.981 / 0.969 / 0.980; turnlen 869; `modboot.py`
+    with the new mod: field hooks in RAM, flag 0, 5500 VBlanks fine. Caves end later (4 new hooks).
+  - Careful: `modboot.py`'s first argument is the OUTPUT state (it was nearly run over spark.st).
+- **Next** (session 8): push the rebuilt mod folder (enabler unchanged) when the player plugs in the
+  Retroid with Azahar closed; user to test sparkles, slow walking, Poke Ball send-out. Surf: needs
+  a user save standing by the sea (pull it with adb, boot it with a private savedir like spark.st).
 - **Next** (session 7): (a) DONE 2026-12-11: `cheats.txt` pushed (md5 f62db1fc, session 7 build: JUMP,
   INPUT1/2, NEWS1/2; previous Retroid file backed up in a local backup folder); then replaced the same day by
   the Azahar MOD (another session, 10:00: load/mods/000400000011C400 code.ips + DllField/DllBattle.cro
@@ -522,6 +599,13 @@ User data on the Retroid:
 | 0x00774B3C / 0x00776030 | DllField `StartJump` (work = move obj +0x10: kind, height table, s8 counter +2, s8 dur +3; JUMP hook 0x774BCC) / jump update (pos by counter/dur, height table 0x7E8670 + type*64 at 15*counter/dur) |
 | 0x003702B0 | `gfl::ui::Device` update (vtables `gfl::ui::VectorDevice` 0x005DD604, `CTR_CrossKey` 0x005DD5D4): latch when VBlank `[+0x18] % div == 0`, div = table 0x6173F8 [+0x14 frame rate] = 1/2; INPUT1/INPUT2 hooks 0x37032C / 0x37053C. Device objects around 0x08C3BE9C (town.st) |
 | 0x00419998 | code.bin text window update (BuzzNav/PlayNav talk), wait timer +0xE0 -1 twice per update (NEWS1 0x4199E4, NEWS2 0x419AC4); called from DllField 0x79BB08 (fast mode loops it up to 3 more times) |
+| 0x0072A9C0 | DllBattle battle camera anim frame `+0x1B0 += +0x1B8` (end +0x1B4, loop +0x1BC); camera position set from 0x72A8A4 via `SetPosition` 0x393250 (nw::gfx::Camera 0x08578DAC in battle_intro, pos +0x58/+0x68/+0x78, view matrix +0x148); CAM hook |
+| 0x003A76C4 | code.bin task manager: list of nodes {+0x10 work, +0x14 fn}, `blx r2` 0x3A76F4 per task per update; run by DllBattle 0x73C350 only (import word 0x6F4284); TASK hook |
+| 0x0076FA38 | DllBattle delay task: counter work+8 -1 per call, then fires (30 before the send-out) |
+| 0x007775A0 | DllBattle Pokemon appearance task (state work+0x5C 0..8; TransVec at work+0x10 started with dur 5 at 0x777A50 = APPEAR hook) |
+| 0x007CE720 | DllField free-movement walk anim step = |velocity| * consts, clamped, -> +0x1DC and SetStepFrame (0x7CE79C); WSTEP hook 0x7CE76C |
+| 0x007FAC18 | vtable `field::mmodel::Move3DModel` (player, NPCs, effect models such as the Littleroot sparkles); proj::motion fields: frame +0x14, end +0x1C, step +0x20, curve count u16 +0x24 |
+| 0x0054EA14 | proj::motion SetFrame: curve entries of 16 bytes (+0 type 6/7 hermite keys with a byte frame list +0xC, else constant), interpolated between keys at fractional frames |
 | 0x005C3280 / 0x005DC790 | typeinfo / vtable of `nw::anim::AnimFrameController` (RTTI present: NW4C `nw::gfx`, `nw::lyt`, `nw::anim`, `nw::snd`) |
 
 ## Lessons
@@ -596,5 +680,16 @@ User data on the Retroid:
   twice), not a "VBlanks per update" step: read the writer before scaling.
 - Bench states with another save: `Emu3DS(rom, savedir=...)` with a copied Azahar user dir; a
   state already holds the loaded save, so boot fresh to read a different one.
+- **Fractional frames are not always smooth.** Halving an anim step evaluates curves at x.5. Skeletal
+  motion looks smoother, but anims baked with a key on every frame and abrupt changes (effect sprites,
+  camera cuts) show a half-way pose for 1 VBlank. For those, run the full step on even VBlanks
+  instead (the original's frames). Check camera paths for cuts (`jump > threshold` per VBlank).
+- Gating a whole runner (TASK) double-slows anything inside it that was already scaled by a
+  duration hook (TVEC): exempt that call site (APPEAR marks the dur) rather than the whole task,
+  since the same task also has per-call counters.
+- A speed-derived anim rate (walk anim step = |velocity| * k) inherits the MOVE halving, and STEP
+  halves it again: look for anim steps computed from a halved speed.
+- Caller log without a debugger: `notes/lrlog.py` (cave logging lr/r0/r1 into an unused heap page)
+  answers "who calls this function" when the watchpoint's LR is stale.
 - Azahar's software renderer crashes on ORAS's opening cinematic (unchecked texture reads); the bench
   survives it only thanks to `swguard`. Heavy 3D scenes run at ~8 fps on the bench: work from states.

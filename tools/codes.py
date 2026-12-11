@@ -409,10 +409,11 @@ def export() -> None:
             os.remove(path)
             print(f"removed stale {os.path.relpath(path, ROOT)}")
 
-    # 3DS games (games3ds/<g>/game.json, Azahar Gateway cheats in games3ds/<g>/cheats.txt)
+    # 3DS games (games3ds/<g>/game.json: "cheats" = path the README links to, optional
+    # "cheats_label" = its link text, default "Azahar cheats")
     for gj in sorted(glob.glob(os.path.join(ROOT, "games3ds", "*", "game.json"))):
         g = json.load(open(gj, encoding="utf-8"))
-        if g.get("status") in STATUS:
+        if g.get("status") in STATUS and "cheats" in g:   # no public file yet (e.g. a mod of game files): no row
             rows.append((g["name"], None, g))
             print(f"{os.path.basename(os.path.dirname(gj))}: 3DS row")
 
@@ -424,7 +425,7 @@ def export() -> None:
              "|---|---|---|---|---|---|"]
     for title, base, g in sorted(rows, key=lambda r: r[0].lower()):
         if base is None:
-            link = f"[Azahar cheats]({quote(g['cheats'])})"
+            link = f"[{g.get('cheats_label', 'Azahar cheats')}]({quote(g['cheats'])})"
             system = "3DS"
         else:
             q = quote(base)

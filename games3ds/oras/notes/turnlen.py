@@ -9,7 +9,8 @@ leaves and returns, which shows which phase of the turn is still fast.
 
     .venv/bin/python games3ds/oras/notes/turnlen.py [orig|patch|60] [frames]   # one mode
     .venv/bin/python games3ds/oras/notes/turnlen.py                            # orig and patch
-PATCH_NAMES=A,B limits the hooks written.
+PATCH_NAMES=A,B limits the hooks written; TURN_STATE=battle_intro measures the battle intro
+(wild Pokemon appears, "Go!" send-out, up to the command menu) instead.
 """
 import os
 import subprocess
@@ -17,7 +18,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATE = os.path.join(ROOT, "games3ds/oras/states/battle_turn.st")
+STATE = os.path.join(ROOT, "games3ds/oras/states", os.environ.get("TURN_STATE", "battle_turn") + ".st")
 FLAG = 0x08C650C1
 # address: command-menu value
 IND = {0x08152BF0: 0x0000076A, 0x083F8A7C: 2, 0x083F8C20: 0x14, 0x0852FCB4: 0,
