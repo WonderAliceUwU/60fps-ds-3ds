@@ -413,7 +413,7 @@ def export() -> None:
     # "cheats_label" = its link text, default "Azahar cheats")
     for gj in sorted(glob.glob(os.path.join(ROOT, "games3ds", "*", "game.json"))):
         g = json.load(open(gj, encoding="utf-8"))
-        if g.get("status") in STATUS and "cheats" in g:   # no public file yet (e.g. a mod of game files): no row
+        if g.get("status") in STATUS:
             rows.append((g["name"], None, g))
             print(f"{os.path.basename(os.path.dirname(gj))}: 3DS row")
 
@@ -425,7 +425,8 @@ def export() -> None:
              "|---|---|---|---|---|---|"]
     for title, base, g in sorted(rows, key=lambda r: r[0].lower()):
         if base is None:
-            link = f"[{g.get('cheats_label', 'Azahar cheats')}]({quote(g['cheats'])})"
+            link = (f"[{g.get('cheats_label', 'Azahar cheats')}]({quote(g['cheats'])})" if "cheats" in g
+                    else "not public yet")   # e.g. a mod made of patched game files
             system = "3DS"
         else:
             q = quote(base)
