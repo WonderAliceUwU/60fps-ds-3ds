@@ -71,6 +71,12 @@ ODD = """
 9:
 """
 
+TVEC_SRC = GATE + """
+    mov   r7, r3
+    lsleq r7, r7, #1
+    bx    lr
+"""
+
 MOTION_SRC = """
     bne   1f
     vpush {s1}
@@ -78,6 +84,15 @@ MOTION_SRC = """
     vmul.f32 s0, s0, s1
     vpop  {s1}
 1:  ldr   pc, =0x003BF9C4
+"""
+
+INPUT_SRC = f"""
+    ldrb  r1, [r8, r0]
+    ldr   ip, =0x{FLAG:08X}
+    ldrb  ip, [ip]
+    cmp   ip, #0
+    moveq r1, #1
+    bx    lr
 """
 
 # name: (hook address, original word, how the hook reaches the cave, cave source)
@@ -170,6 +185,116 @@ HOOKS = {
     addeq r0, r0, #1
     bx    lr
 """),
+    "BWAIT": (0x00726180, 0xE2500001, "bl", GATE + ODD + """
+    movsne r0, r0
+    bxne  lr
+    subs  r0, r0, #1
+    bx    lr
+"""),
+    # BtlvParticle init: life countdown (+0xBC, -1 per update) doubled when boosted.
+    "PLIFE": (0x0077A52C, 0x158680BC, "bl", """
+    bxeq  lr
+    push  {r8}
+""" + GATE + """
+    lsleq r8, r8, #1
+    str   r8, [r6, #0xBC]
+    pop   {r8}
+    bx    lr
+"""),
+    "TVEC1": (0x007C9C68, 0xE1A07003, "bl", TVEC_SRC),
+    "TVEC2": (0x007C9F48, 0xE1A07003, "bl", TVEC_SRC),
+    "TVEC3": (0x007CA2E4, 0xE1A07003, "bl", TVEC_SRC),
+    "LSRV": (0x00709DD8, 0xE12FFF32, "bl", GATE + ODD + """
+    bxeq  r2
+    mov   r0, #0
+    bx    lr
+"""),
+    "LSRV2": (0x00709E08, 0xEB0177E8, "bl", GATE + ODD + """
+    bne   1f
+    b     0x00767DB0
+1:  bx    lr
+"""),
+    "LCLI": (0x00709E44, 0xE12FFF31, "bl", GATE + ODD + """
+    bxeq  r1
+    mov   r0, #0
+    bx    lr
+"""),
+    # BtlvGaugeSelf HP/EXP drain (+0x48 steps left, then +0x4C hold): odd VBlanks leave the
+    # function (0x71F4A4 pushed {r4,r5,r6,lr}) before that part.
+    "GAUGE": (0x0071F534, 0xE5D40050, "bl", """
+    ldrb  r0, [r4, #80]
+""" + GATE + ODD + """
+    bxeq  lr
+    pop   {r4, r5, r6, pc}
+"""),
+    # BattleViewSystem +0x758: negative delay before a move sequence starts (+1 per update
+    # while < 0, `addlt` at 0x73594C). The next two instructions test `lt` again: force it back.
+    "VDLY": (0x0073594C, 0xB2800001, "bl", """
+    bxge  lr
+""" + GATE + ODD + """
+    addeq r0, r0, #1
+    msr   CPSR_f, #0x80000000
+    bx    lr
+"""),
+    # print::MsgWin update (0x3A6AF4, pushed {r4-r8,lr}) state 4 = print the next chars
+    # (tail call to 0x3A5F18, several chars per update at fast text speed): odd VBlanks return
+    # 1 ("still printing") without printing. Global (field dialogue too).
+    "PRINT": (0x003A6C70, 0xE1A00004, "bl", GATE + ODD + """
+    moveq r0, r4
+    bxeq  lr
+    mov   r0, #1
+    pop   {r4, r5, r6, r7, r8, pc}
+"""),
+    # DllField player model (r4 = 0x08299554 in town.st, vtable field::mmodel::Move3DVisibleModel
+    # area): eye-blink countdown +0x274 (u32, -1 per update, random reload). Odd VBlanks skip it.
+    "BLINK": (0x0072B8C0, 0xE2422001, "bl", GATE + ODD + """
+    subeq r2, r2, #1
+    bx    lr
+"""),
+    # DllField turn-in-place start (0x775490..): byte duration [r4+0x1D] (NPCs: 8 updates);
+    # the update 0x774244 lerps the facing angle by counter +0x1C / dur. Dur x2 when boosted.
+    "TURN": (0x00775570, 0xE5C4601D, "bl", GATE + """
+    mov   ip, r6
+    lsleq ip, ip, #1
+    cmp   ip, #255
+    movhi ip, #255
+    strb  ip, [r4, #0x1D]
+    bx    lr
+"""),
+    # DllField jump start 0x774B3C (ledge hop etc.; work = move object + 0x10: +0 kind, +1 height
+    # table, +2 signed byte counter, +3 signed byte dur, 16 for a ledge). The update 0x776030 moves
+    # by counter/dur and takes the height from table [0x7E8670 + type*64] at 15*counter/dur, so
+    # doubling dur keeps the shape. Dur x2 when boosted (clamped to 127).
+    "JUMP": (0x00774BCC, 0xE5C59003, "bl", GATE + """
+    mov   ip, r9
+    lsleq ip, ip, #1
+    cmp   ip, #127
+    movgt ip, #127
+    strb  ip, [r5, #3]
+    bx    lr
+"""),
+    # code.bin text window update 0x419998 (BuzzNav news / PlayNav talk windows, driven from
+    # DllField 0x79BB08): wait timer +0xE0 (pause between lines), -1 at 0x4199E4 and again at
+    # 0x419AC4 (`subgt`, after `cmp r0,#0`) per update. Odd VBlanks skip both when boosted; the
+    # second one forces `gt` back on for the `strgt` that follows.
+    "NEWS1": (0x004199E4, 0xE2400001, "bl", GATE + ODD + """
+    subeq r0, r0, #1
+    bx    lr
+"""),
+    "NEWS2": (0x00419AC4, 0xC2400001, "bl", """
+    bxle  lr
+""" + GATE + ODD + """
+    subeq r0, r0, #1
+    msr   CPSR_f, #0
+    bx    lr
+"""),
+    # gfl::ui::Device update (0x3702B0): the latched trigger/repeat buffers are refreshed only
+    # when VBlank counter [+0x18] % divisor == 0, divisor = byte table 0x6173F8 [frame rate +0x14]
+    # (1 at 60 fps, 2 at 30 fps): at 30 Hz a press stays latched for 2 VBlanks, so with updates
+    # forced to every VBlank menus see each press/repeat twice (pause menu cursor jumped 2). While
+    # the engine actually runs at 60 Hz ([sys+0xD] == 0) the divisor is 1.
+    "INPUT1": (0x0037032C, 0xE7D81000, "bl", INPUT_SRC),
+    "INPUT2": (0x0037053C, 0xE7D81000, "bl", INPUT_SRC),
     "STEP": (0x003AE618, 0xED901A08, "bl", """
     vldr  s2, [r0, #32]
 """ + GATE + """
@@ -245,7 +370,7 @@ def apply(emu, names=None):
     return done
 
 
-CHEAT_NAME = "60 fps field TEST v1.0 (walk, NPCs, anims, sky, touch UI), hold R for 30"
+CHEAT_NAME = "60 fps field TEST v1.0 (walk, NPCs, anims, sky, UI, text), hold R for 30"
 
 
 def cheat() -> str:
@@ -267,13 +392,16 @@ def cheat() -> str:
     return "\n".join(lines) + "\n"
 
 
-BATTLE_NAME = "TEST battles at 60 v1.0 (WIP, needs the field entry on), hold R for 30"
+BATTLE_NAME = "60 fps battles TEST v1.0 (needs the field entry on), hold R for 30"
 
 
 def cheat_battle() -> str:
     """Forces 60 Hz while DllBattle is loaded and patched (its MOTB thunk word points at the
-    cave; the field entry writes it). Battle anims (STEP) are fixed; the battle sequence (waits,
-    text, HP bars, camera, effects) still runs 2x: test entry only."""
+    cave; the field entry writes it and every other DllBattle hook). Fixed: skeletal anims (STEP),
+    sequences (SEQ, VDLY), H3D material anims, text printing and waits (PRINT, TEXT, MSGW),
+    camera/position interpolators (TVEC*), idle timer, particle life (PLIFE), HP/EXP gauge
+    (GAUGE), and the battle server/client logic itself runs on even VBlanks (LSRV, LSRV2, LCLI)
+    while the view runs every VBlank. Bench: one turn 866 VBlanks vs 871 original."""
     _, hooks = layout()
     motb = hooks["MOTB"]
     lines = [f"[{BATTLE_NAME}]", f"5{motb[0]:07X} {motb[2]:08X}", "D3000000 08000000",

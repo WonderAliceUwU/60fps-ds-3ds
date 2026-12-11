@@ -6,7 +6,7 @@ Same engine generation as Pokemon Platinum (`games/plat/`): source names from pr
 Most overworld functions were found by masked byte signature against Platinum (`notes/sigfind.py`).
 
 ## Current status
-- **60 fps in the free overworld, 30 everywhere else; battles at 60 with the optional extra** (2026-12-10). Gate (`caves/gate.s`) at the main
+- **60 fps in the free overworld, 30 everywhere else; battles and overworld scenes (scripts, dialogue, cutscenes, warps) at 60 with the optional extra** (2026-12-10, scenes 2026-12-11). Gate (`caves/gate.s`) at the main
   loop's extra VBlank wait (0x02000DF4): 60 while the field app runs, FieldSystem.runningFieldMap (+0x6C) is
   set and no field task (+0x10) runs. Measured (`notes/rate_trace.py`): New Bark Town 60 steps/s, mom's
   dialogue 30.
@@ -47,8 +47,8 @@ Most overworld functions were found by masked byte signature against Platinum (`
   BrightnessController_Update (could not be hooked in Platinum), ExecScreenFade and SoundSystem_Tick run
   only on even steps; presses on odd steps are carried; particles drawn half a step ahead, Pokemon
   sprites at the midpoint, OAM managers of throttled tasks redrawn on odd steps.
-  At 30 inside battles: the command/move menus (overlay 10 in that slot; accepting it too made menu
-  choices 1-2 steps late and lost a press), bag (overlay 8), party menu, intro, evolution.
+  At 30 inside battles: bag (overlay 8), party menu, intro, evolution. The command/move menus (overlay 10
+  in that slot) run at 60 since 2026-12-11 (see "Menus at 60" below).
   Measured (`notes/battle_probe.py` + `notes/probe_cmp.py`, original vs patch in 30 fps time, delivered
   form): state 5 (Chikorita vs Pidgey, Tackle, faint, EXP, exit) with presses every 17 and 23 steps, and
   state 7 (Typhlosion Lv95 from the player's 100 % save, battle scene ON) with Double-Edge, Blast Burn,
@@ -64,9 +64,86 @@ Most overworld functions were found by masked byte signature against Platinum (`
   `follow` (real time) is flaky by a few CPU cycles: it fails (fdraw 33 %, one sample) with the
   pre-session main codes too, depending on when the load fallback switches; `follow_steps` is the
   reliable check (OK).
+- **User report (Retroid, 2026-12-10, delivered build)**: walking fine at 60; battles mostly 60 but some
+  parts 30; scripted cutscenes drop to 30. Measured (`notes/battle_share.py`, delivered codes + extra, A
+  every 17/23 steps): battle time at 60 87.6 % / 89.2 %; at 30 only the command/move menu (overlay 10:
+  12.1 % / 10.0 %, much more when the player thinks); intro/exit/faint already 60. Cutscenes = field task
+  running -> 30 by design of the gate.
+  - Menus at 60 retried (accept overlay 10 in battlegate.s, also hiding odd-step presses from gSystem in
+    battle.s `input`): presses every 11 or 23 steps match event for event, every 13 or 17 the menu answers
+    1 step late each time (t 136 press -> text 140 vs 141, 296 vs 298) and the delay pushes a later press
+    past the text box boundary (lost: next text 334 vs 351). Not caused by halving anims inside call30
+    (call30 clears FLAG). Reverted.
+  - **Menus at 60 (2026-12-11, battle-menu session, NOT delivered).** The menu reads nothing special
+    (gSystem pressedKeys +0x48 / touchPressed +0x64, like text boxes). The lag was the carry itself: a
+    press first seen on an odd step waited for the next even step, i.e. up to a frame later than the
+    original, and depending on the STEP parity vs real frames (it flips at every 30 step) that frame
+    pushed the menu's answer 1 step later. Fix in battle.s `input`: on an odd step with BFLAG 1 or 2 and
+    a new press (keys or touch), STEP += 1, so this step becomes even and takes the press at once (one
+    logic step comes 1 frame early; latency 0 instead of 0-1 frame). battlegate.s accepts overlay 10
+    (0x20D51C06) next to overlay 7; to fit, the cave now starts at 0x023DF328 with the two overlay words in
+    the free gap after load.s and gets ENABLE's address from pc (`sub r2, pc, #0x240`).
+    Measured (build from the shared caves incl. the cutscene session's WIP, events extra off): `battle_share`
+    state 5 A/17: 99.8 % of battle time at 60 (was 87.6), state 7 A/23: 99.4 % (was 89.2); the rest is
+    1-1.5 steps of intro/transitions. Probes (`battle_probe` + `probe_cmp`) **OK** on states 5 (end 700)
+    and 7 (end 1200) with A every 11, 13, 17, 23, and with random keys + bottom-screen touches
+    (`rand<N>:<N>:touch`, N = 11, 13, 17, 23, end 1000): OK in battle; the only differences are 2
+    overworld screen fades after the battle (state 5 rand11 t 706/712, state 7 rand23 t 673/679: the
+    pair is 1.5 steps shorter): the known bottom-screen menu button animation of event mode (see
+    "Overworld scenes"), not from this change. Flicker 0
+    (top and bottom screen, states 5 and 7, A and random touches). `walk_steps`, `follow_steps` OK;
+    `grass_steps` FAILS because the original meets a wild Pokemon on the 1st tile (host RTC, see above). Boot unchanged
+    (30, flag never set, with and without the extra). `codes.py check` OK. Scenes (BFLAG 2, the take-at-once
+    rule applies there too): `event_probe.py 8` (DOWN 0-12, A every 15 from 170, end 600) + `ev_delta.py`
+    vs the cutscene WIP alone: same action durations and run lengths, offset to the original the same or
+    0.5 step smaller (-3.5 instead of -4 at the end). BFLAG 3 (free overworld) is excluded.
+- **Overworld scenes at 60 (2026-12-11, cutscene session, NOT delivered; inside the "Battles at 60" extra,
+  which now also writes EVENABLE 0x023DF0FC).** Steps with a field task (scripts, dialogue, cutscenes, NPC
+  events, warps) run at 60 with the battle throttle: gate.s passes r1 = 2 (field task on the field map) or
+  3 (free), battlegate.s sets BCAND = 2/3 when EVENABLE counts down (BFLAG = FLAG ? BCAND : 0). Mode 2:
+  the field task runner 0x02050544 (site 0x0203E0D6 in field main 0x0203E0CC) runs via call30, SysTasks
+  run on even steps except `whiteev` (the 9 tasks present in the free overworld, `notes/task_census.py`
+  in states 1/3/4/6: map objects 0x0205F12D, field effects 0x02068BFD, ov1 field tasks, gSystem +0x20
+  0x021FA71D), fades/brightness/sound on even steps, presses carried. Mode 3 (free overworld with the
+  extra): same task/fade/sound throttle, but the runner and input untouched. Why mode 3: after a warp
+  there is no field task, and the warp-in wipe (gSystem +0x20 tasks 0x02011105...), the map name banner
+  (task 0x021EF8F9, 30 steps) and screen fades ran 2x at 60 **with the main codes alone too** (still so
+  without the extra).
+  New main-code rescales (map objects run every step at 60, rescaled by FLAG): movement action Delay
+  (init 0x02062D54, N+1 steps -> 2N+1, `caves/field2.s`), InitJump 0x02062958 (distance/2, duration x2,
+  height step/2: Lyra's hop, ledges), emote effect "!" (ov1 0x02200614, bounce + 30-step wait, overlay
+  patches in `caves/fxtable.s` linked from overlay.s: velocity 0x3400, gravity 0x800, wait 60).
+  Measured (`notes/event_probe.py` original vs patch in 30 fps time, `notes/ev_delta.py` per-event
+  deltas): state 8 (leave the house -> door warp, fade, wipe, banner, Lyra's cutscene: Delay32, run,
+  emotes, hop, walks, dialogue with A every 15, SEs) every map-object action has the original duration;
+  events drift by -0.5 step at some script -> movement handoffs (the movement task only runs on even
+  steps), -4.5 steps over 17 s (< 1 %), and resync on the next press. State 2 (mom, A every 17): text
+  printer 1302 vs 1300 calls, RenderText 1307 vs 1305, text SEs all at a constant +1 (press phase: a
+  press on an odd step is acted on at the next even one, the same 0-2 frame latency as at 30). Steps/s:
+  states 2 and 8 at 60 (30 before). Flicker (A-B-A): 0 in both. Not measured: camera pans (camera tasks
+  are throttled: right speed, may look 30), nurse healing (the follower blocks the counter tile in
+  state 6), Pokegear/start menu (field tasks: throttled, right speed).
+  Regression: main-only `walk` 12.5 %, `walk_steps` 1.6 %, `follow_steps` OK; with the extra `walk` 10 %,
+  `walk_steps` 1.6 %, `follow_steps` OK; `follow` fdraw 33 % (known flaky); `grass_steps` FAIL because the
+  **original** now meets a wild Pokemon on the 1st grass tile (encounters depend on the host clock/RTC:
+  the test is not reproducible across days). Battles: state 5 every17 OK event for event; state 7
+  every23 differs at t 447-484 (text box boundary press) **identically with the HEAD codes**. Boot
+  (delivered form, with and without the extra): 30 through intro/title, flag never set.
+  Packaging (evidence): the scene throttle needs the whole battle.s machinery (~390 codes): moving it into
+  the main codes would double them and remove the safety switch, so it stays in the extra. Proposal for
+  delivery: rename the extra "Battles and cutscenes at 60" (not done yet: notes and a sibling session
+  use the name "Battles at 60" in `codes_for`).
+  Known left: touching a bottom-screen field menu button: the field task (0x0203BEF1) waits for the
+  button's press animation, run by a whitelisted ov1 task every step, so the next screen fade starts 1.5
+  steps early (state 5 rand11:11:touch, fades 706/712 vs 705.5/709.5; matches with EVENABLE off; the same
+  2x already happens in the free overworld with the main codes). Throttling that task would lose touches
+  on odd free steps (no carry in mode 3), so it stays.
+  Known left: wandering NPCs (movement type timer halfword at map object +0xDA, counts down per step)
+  wait half as long at 60 (main codes, free overworld, pre-existing): writer not found yet (desmume
+  write hooks missed the halfword store).
 - Not covered (need progress in the game): bike, surf, Pokegear apps (run as field tasks: 30), weather,
   other towns. They use the same InitWalk/anim paths, so they are expected to be right but unmeasured.
-  `codes.py check` OK (main 251 codes, 10 parts; extra "Battles at 60" 364 codes, 13 parts).
+  `codes.py check` OK (main 314 codes, 12 parts; extra "Battles at 60" 391 codes, 14 parts).
 
 ## States (clean savestates, saved with cheats OFF)
 | State | What it is |
@@ -77,6 +154,7 @@ Most overworld functions were found by masked byte signature against Platinum (`
 | 5 | Wild Pidgey battle just started ("A wild PIDGEY appeared!"), from state 4 |
 | 6 | User's 100 % save (Typhlosion Lv95 lead, 6 Pokemon), Vermilion City Pokemon Center, menu panel shown (press B first). Battle scene OFF, text FAST |
 | 7 | Wild Bellsprout Lv13 on Route 6 just appeared, from state 6 with Options battle scene ON. Moves: Double-Edge, Blast Burn (RIGHT), Defense Curl (DOWN), Eruption (RIGHT+DOWN); the move menu is open at t~170 and A every 23 steps from 0 picks at 184. Command menu: DOWN = BAG, +RIGHT = RUN, +RIGHT = POKEMON |
+| 8 | Player's house, one tile above the exit mat, after mom's dialogue: DOWN = door warp out, then Lyra's cutscene (she runs up, emote, hop, dialogue). Made from state 2 with drive.py |
 | 3 | New Bark Town by Elm's lab, free control, day, Chikorita following, an NPC walking (player z 0x022A1FDC, follower z 0x022A2108, follower drawn z 0x022A216C) |
 
 States were made from a fresh boot with `notes/drive.py` (scripted keys/touches, `--fast` = 2x travel).
@@ -148,10 +226,13 @@ Free: unallocated top of the ARM9 MAIN arena 0x023C006C-0x023E0000 (arena table 
 | 0x023DF100-0x023DF15B | `caves/anim3d.s`: Easy3DAnim_Update 100, Simple3D 128 | 0x0201815C, 0x020698E8 (ldr+bx entry hooks) |
 | 0x023DF160-0x023DF277 | `caves/overlay.s`: tex 160, mapprop 17C, ovpatch 1A8, table 238 | ov1 0x021EB140, 0x021E600A (runtime) |
 | 0x023DF0F8-0x023DF0FB | battle bytes ENABLE (written by the extra), BCAND, BFLAG, STEP (not written by the main codes) | |
-| 0x023DF330-0x023DF3EB | `caves/battlegate.s` (main codes, inert without the extra): gate.s 1: -> bgate -> load.s | `b` from gate.s |
+| 0x023DF328-0x023DF3FF | `caves/battlegate.s` (main codes, inert without the extra): overlay 7/10 words 328-32F, bgate at 330 (gate.s 1: -> bgate -> load.s); full up to 0x023DF3FF (0x023DF400 = battle variables) | `b` from gate.s |
 | 0x023DF400-0x023DF41F | battle extra variables: saved presses, snapshot of BFLAG/STEP (not written by codes) | |
 | 0x023DF420-0x023DF9xx | `caves/battle.s` (optional extra): fixed entry table 420-450, call30, task, input, pdraw, msprite, sdraw, WHITE list at the end | sites in notes/build_codes.py |
 | 0x023DFB00-0x023DFB47 / 0x023DFB60-0x023DFB7F | sprite interpolation variables / RLIST (not written by codes) | |
+| 0x023DF0FC | EVENABLE: scenes at 60 (written by the extra, counted down by battlegate.s) | |
+| 0x023DFC00-0x023DFC6F | `caves/field2.s` (main): Delay FC00, InitJump FC28, jump height FC48 | 0x02062D60, 0x02062968, 0x0206297C |
+| 0x023DFC80-0x023DFCDF | `caves/fxtable.s` (main): ovpatch table 2 (emote effect words) | linked from overlay.s |
 
 ## To do
 - [x] Find the frame limiter, gate, walking, anims, map textures/props
@@ -164,6 +245,9 @@ Free: unallocated top of the ARM9 MAIN arena 0x023C006C-0x023E0000 (arena table 
 - [x] Optional "Battles at 60" (throttle port), measured on states 5 and 7 [ ] deliver + Retroid check
 - [ ] Trainer and double battles, weather, Battle Frontier (no states yet; the save is at 100 %: the
       Vermilion gym or Frontier could give them)
+- [x] Battle command/move menus at 60 (overlay 10), measured [ ] deliver + Retroid check
+- [x] Scripted cutscenes (field task running) at 60 with the throttle method (in the extra) [ ] deliver + Retroid check
+- [ ] Wandering NPC timer (map object +0xDA) at 60; camera pan and nurse scenes; rename the extra at delivery
 - [ ] Bike, surf, other towns when states exist; the 7/8-tile follower difference in grass
 - [ ] Boot through title with the codes (30 all the time), then Retroid check by the player
 
@@ -187,8 +271,26 @@ Free: unallocated top of the ARM9 MAIN arena 0x023C006C-0x023E0000 (arena table 
    (`notes/anim_trace.py`, StartTask/EndTask with the task function) to find what runs every step.
    The same call exists in Platinum (0x02007774 `bl 0x02008FC8`).
 8. HGSS battle menus live in their own overlay (10) in the battle_anim slot: gating on overlay 7 keeps them
-   at 30. Running them at 60 under the throttle made choices 1-2 steps late; leave them at 30.
+   at 30. They run at 60 under the throttle once presses are taken at once (lesson 15).
 9. A user save: `head -c 524288 x.dst > roms/Pokemon SoulSilver.sav`, `notes/load_sav.py N`.
    `notes/find_battle.py` walks in grass until a wild battle. Check Options (battle scene) first.
 10. Tests read codes.txt **with** the optional extras; compare main-only by passing read_codes(optional=False).
-
+11. Overworld scenes: the field task runner is in field main 0x0203E0CC (`bl 0x02050544`). Whitelist the
+    SysTasks of the free overworld (census) and throttle the rest: event-only tasks (text printers,
+    movement scripts, banner, wipe) keep their timing. Then map objects still run every step, so every
+    per-step counter they own must be rescaled: find them by diffing a map object (+0xA4 action, +0xA8
+    state, +0xF8 action data) step by step in the original (`notes/event_probe.py` logs action changes).
+12. Field effects (emotes...) are updated by the field effect task (0x02068BFD) every step: patch their
+    ov1 constants through the ovpatch table (flag-dependent words), not by throttling the task (shadows
+    and reflections follow characters every step).
+13. Not every 2x bug of the 30/60 boundary is inside a field task: after a warp the wipe, banner and fades
+    run with no task. Probe the whole scene, including the free steps around it.
+14. Probe clocks: events in one 60 step are stamped before the gate; a press on an odd step shows up
+    +1 at the next even step. Judge durations between events, not the absolute offset.
+15. Throttle and input: carrying an odd-step press to the next even step adds up to a frame of latency
+    that the original does not have when its step parity differs; at a menu or text-box boundary that
+    frame becomes a late answer or a lost press. Take the press at once instead: the odd step becomes
+    even (STEP += 1). Trace keys per step (gSystem +0x44 held, +0x48 new, +0x64 touchPressed) with STEP
+    parity in both modes before suspecting the menu. Probes in parallel share roms/*.sav: random input
+    that reaches the in-game save shows "Error saving data" and stalls (`battle_probe` prints STALL).
+    battlegate.s is full: check the cave end (< 0x023DF400) after any change.

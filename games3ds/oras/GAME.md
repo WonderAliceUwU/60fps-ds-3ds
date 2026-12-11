@@ -19,6 +19,18 @@ User data on the Retroid:
 - Mods: `/sdcard/Azahar/load/mods/000400000011C400/exefs/code.ips` (does not exist yet).
 
 ## Current status
+- **2026-12-11: delivered as an Azahar mod, not as the long cheat.** `notes/build_mod.py` turns
+  `patch60.HOOKS` into `out/oras/mod/000400000011C400/` = `exefs/code.ips` (caves + code.bin hooks)
+  + `romfs/DllField.cro` and `romfs/DllBattle.cro` (CRO hooks; LayeredFS; Azahar does not check the
+  CRR hashes) + `out/oras/mod/enabler.txt` (12-line cheat: force 60 Hz while a patched field/battle
+  CRO is loaded, R held = 30; without it the mod is inert). CRO file offset = address - 0x006F3000.
+  Import-thunk "word" hooks (MOTF, MOTB, SEQ) become a `b cave` on the thunk instruction (word - 4),
+  because RO fills the words at link time. On the Retroid: mod in
+  `/sdcard/Azahar/load/mods/000400000011C400/`, cheats file = "Sin contornos" + enabler only.
+  Bench: `notes/modboot.py <state> --build` (own save dir `out/oras/modtest/save`, boots with the
+  mod, emulates the enabler) then `notes/modcheck.py <state>`: every patched byte of code.bin and
+  DllField in RAM, field at 60. Battle with the mod not bench-checked yet (user test pending).
+  The patched CROs are game files: never commit or publish them (only the build script).
 - 2026-12-09, first session. **No real 60 fps patch yet, and none exists in the community.**
   The engine has a native 60 Hz mode (menus use it); field and battle request 30 Hz. In 30 Hz mode the
   per-VBlank function alternates update() and draw(); forcing 60 Hz runs update() every VBlank, so the
@@ -227,18 +239,190 @@ User data on the Retroid:
   - Plan: (a) find the battle task manager (caller of the task updates) and decide between
     halving each system (Trans* interpolators, seqeditor frame, MsgWin text, gauge) or throttling
     task updates to even VBlanks; (b) re-measure with turnlen.py until 60+patch ~ 871.
-- **Next** (in order): (1) push `cheats.txt` when `adb devices` shows the Retroid and Azahar is not
-  running, ask the player to test field (NPC pauses, touch-screen sparkles/menus, clouds, NPC/player
-  anims, surf) and, optionally, the battle TEST entry. (2) Battle sequence at 2x: find the battle
-  CRO's per-update waits/counters on `battle_turn.st` (heap scan for u16/u32 countdowns and
-  frame counters while text/HP bar/camera run, then NOP-bisect DllBattle stores; DllBattle code
-  dump: read 0x006F3000+0x10A000 page by page, unmapped pages are zero). Measure a whole turn's
-  length in VBlanks (30 orig vs 60+patch) as the acceptance test. (3) Leftovers seen by rate2x in
-  the field: `0x082997C8` u16 random countdown (86/79/60..., near the player's
-  H3dResMaterialAnim; probably eye blink; not a strh writer), `0x08D21EAC` (NPC area, 7.6/27),
-  `0x0860E6B8` (u32, accelerating). (4) Surf: no bench state yet (Route 103 water north of
-  Oldale is the nearest); wait for the player's report first, STEP/DUR/MOVE may already cover it.
-  (5) MoveActor's accel/turn floats (s1-s3) if start/stop feels fast.
+- 2026-12-10 (session 4, part 2): **battle sequence fixes** (all in `patch60.py`, new helper `ODD` =
+  "boosted and odd VBlank" from the VBlank counter 0x08C3BEB4, used to run integer per-update work only
+  every other VBlank):
+  - SEQ: battle sequences (tool::seqeditor, move anims, camera tracks) are played by code.bin
+    `SeqSys::Update(sys, steps)` **0x003C4F98**; DllBattle calls it through the import thunk word
+    **0x006F427C** with steps = 1 (one caller, 0x0073C2EC). Cave: steps = 0 on odd VBlanks. Seq
+    instance: +0x10 alive, +0x14 frame (int), +0x18 length, +0x1C done (frame++ at 0x3C50E4; the other
+    player 0x3C4BEC, called from 0x4727A4, is not battle). Turn 478 -> 591.
+  - H3D: code.bin **0x00382124** = `gfl::grp::g3d::H3dAnimationSlot` frame advance (+0x28 += step +0x30;
+    vtable 0x005DD9F8; material/texture/visibility anims of every H3D model, field too): hook
+    `vldr s3,[r0,#48]` 0x00382128, step x0.5. Found with `vstr28_cands.txt` + `t_h3dslot.py`.
+  - MSGW: DllBattle BtlvUiMsgWin wait after a message (+0xD4, `subs` at **0x0071DEE4**).
+  - IDLE: DllBattle BattleViewSystem idle timer +0x860 (`add` at **0x00731050**, to 65, then a random
+    idle anim of a Pokemon).
+  - TEXT: code.bin print::MsgWin (vtable 0x005DF748) char pacing: **0x003A5EE8** `add r0,r0,#1` on the
+    wait byte +0x29 vs speed +0x28 (global: field dialogue too). Bench: chars now 1 per 2 VBlanks at 60.
+  - BWAIT: DllBattle state timer at 0x00726180 (+0x14 of a 5-state object): harmless, no effect on
+    the turn length (kept; 0x084725FC countdown).
+  - `notes/turnlen.py` after these: menu ready again at VBlank 575 (orig 708), idle timer reset 749
+    (orig 871). Remaining fast parts: from the move choice until the message window opens (orig 15->57,
+    patch 13->39), and between the end of a message and the move anim (Flash starts ~VBlank 120 at
+    60+patch vs ~180 orig). Tasks spawned by sequence commands (counters 1..15 with a 0..1 lerp, e.g.
+    0x085537B8, 0x08553810, 0x0855385C, 0x08577834; 0x08577754) still step every VBlank:
+    `notes/fastcnt.py <state> <from> <to>` lists such counters under the patch.
+  - Bisect helpers kept: `battle_inc_cands.txt`, `code_inc_cands.txt`, `code_inc20_cands.txt`,
+    `battle_dec_cands.txt`, `code_dec_cands.txt`, `all_inc_cands.txt`, `msgwin_cands.txt`,
+    `vstr28_cands.txt` and tests `t_battle_cnt.py`, `t_h3dslot.py`, `t_msgchar.py`, `t_uifade.py`,
+    `t_task15.py`.
+  - TVEC1-3: DllBattle `gfl::math::TransVec<...>::Start(this, from, to, dur r3, ...)` at 0x007C9C58 /
+    0x007C9F38 / 0x007CA2D4 (one per curve kind): `mov r7,r3` (0x7C9C68 / 0x7C9F48 / 0x7CA2E4) -> dur x2.
+    The three scalar children (+0x34/+0x38/+0x3C, `TransLiner<float>` vtable 0x007D90A0: +0x10 counter,
+    +0x14 dur, +0x18 done) get the same r7. Smooth camera/position moves at 60 at the original speed.
+    Standalone scalar Trans objects (if any) are not covered.
+  - **Do not throttle 0x003C4BEC** (code.bin seq player called from 0x004727A4): that loop steps a
+    sequence until it reaches a target frame read from a proj::motion animation (float frame at
+    [obj+0x20]+0x14, already halved by STEP); skipping steps inside it hangs the battle after the
+    move anim (tried as "SEQ2").
+  - Particles: `btl::BtlvParticle` (vtable 0x007D81D8) holds a `gfl::grp::g3d::Particle` at +0xB8
+    (vtable 0x005DDF30) whose +4 counts the effect's remaining life down once per update (52->0 for
+    Flash's effect at 0x08577698, VBlank ~165-275 at 30 Hz). Still 2x; its writer is not a
+    `sub #1` / `add #1` store in DllBattle or code.bin, nor any store in code.bin 0x390000-0x3A2000
+    (bisected). Particle physics live in nw::gfx (code.bin ~0x2E7000-0x306000: ParticleSet vtable
+    0x005DB2A8, ParticleEmitter 0x005DB5B8, ParticleModel 0x005DB414, ParticleSceneUpdater
+    0x005DB7E8); positions use velocity * a step float (e.g. s24 = [r0,#12] at 0x2E9064).
+  - `cheats.txt` regenerated with all of the above (field entry renamed "... sky, UI, text ...";
+    battle entry "60 fps battles TEST v1.0 (needs the field entry on), hold R for 30"). Not pushed:
+    the Retroid has not shown up on adb all day.
+- 2026-12-10 (session 4, part 3):
+  - PLIFE: DllBattle **0x0077A52C** `strne r8,[r6,#0xBC]` = `btl::BtlvParticle` init of the effect's
+    life countdown (found by a full DllBattle store NOP-bisect, `t_particle.py`; the other hit,
+    0x007527C4, is a constructor). Hook doubles the life when boosted: Flash's effect now 110 VBlanks
+    at 60 (was 55). Correct, but **no effect on the turn length** (the particle is not on the
+    critical path).
+  - turnlen.py now (orig 871 / menu 704): 60+patch **749 / menu 573**. Where the time goes: the move
+    choice -> message window open is 56 VBlanks orig vs 38 patch (the window open anim, MsgWin
+    +0x30 += 4 per update, still runs per VBlank; chars already match); the rest is the gap between
+    the message and the move anim and the move anim itself (screens at VBlank 120-300: patch is
+    ~60 VBlanks ahead by Flash). Not found yet: who decides "message done -> start move seq".
+  - Dead ends this part: the idle controller 0x084725E8 (BWAIT object) closes at 36 vs 52 because
+    the sequence starts earlier (symptom, not cause); 0x083F954C (u16 +1 per update) and 0x083F9C54
+    (double-buffer index) are legit per-update counters; fastcnt over VBlanks 0-60 finds no other
+    heap counter.
+  - Field regression with all global hooks (H3D, TEXT): `step_60hz.py 60` ratios 0.98/0.97/0.98,
+    town.st 600 VBlanks walking with all hooks: fine.
+  - `cheats.txt` regenerated (PLIFE included, guarded by the original word). Not pushed: Retroid not
+    on adb.
+- 2026-12-10 (session 5): **battle turn length matches**: `turnlen.py` patch **866 / menu ~700**
+  (orig 871 / 704; was 749 / 573). New hooks in `patch60.py` (all GATE + ODD):
+  - LSRV / LSRV2 / LCLI: the battle **logic** (server + 4 clients) steps once per update, and most of
+    the remaining gap was one-update handshakes (each 2 VBlanks at 30 Hz, 1 at 60). DllBattle
+    `MainLoop` 0x00709D7C (BattleMainProc 0x007D85AC -> UpdateFunc 0x726D54 -> MainModule
+    0x70D058 -> sub-state member pointer [main+0x50]) calls the server (`blx r2` 0x709DD8, or
+    `bl 0x767DB0` 0x709E08), then each client (`blx r1` 0x709E44), then the view
+    ([main+0x14] vtable+0x34, 0x709EA0). The hooks skip the server/client calls on odd VBlanks
+    (r0 = 0 = "not done"); the view keeps running every VBlank. Gating the whole main loop
+    instead (tried: 0x726DB4 or the `blx r1` at 0x70D0F8) overshoots to 933 (it double-halves
+    the view). Message window opens at VBlank 55 (orig 57; was 39).
+  - GAUGE: `BtlvGaugeSelf` (0x08554A00 in battle_turn.st) HP/EXP drain, function 0x0071F4A4:
+    +0x48 steps left (value lerp) then +0x4C hold, both -1 per update. Hook at 0x71F534 leaves
+    the function on odd VBlanks. Was +40 VBlanks of drift after the enemy's hit.
+  - VDLY: BattleViewSystem +0x758 (0x083F8B18), a negative delay (-18 -> 0, `addlt` at
+    0x0073594C) before a move sequence starts stepping (checked at 0x73C2BC before calling
+    SeqSys). The hook forces `lt` back on after GATE (`msr CPSR_f, #0x80000000`).
+  - PRINT: code.bin `print::MsgWin` update 0x003A6AF4, state +0x2D = 4 tail-calls the char printer
+    0x3A5F18 (at fast text speed it prints ~4 chars per update: +0x30 = string position).
+    Hook at 0x3A6C70: odd VBlanks return 1 without printing. Global: field dialogue too (not
+    checked on the bench; TEXT, 0x3A5EE8, is the post-message wait in state 0/1, no overlap).
+  - Removed the experiments LOGA/LOGB/LOGM/LOGS (whole-loop gates).
+  - How it was found: `notes/drift.py` (first-change VBlank per heap word,
+    orig vs patch; the drift between both lists shows which phase is still fast), `notes/window.py`
+    (words that change in a window and stop after it) and byte-level counter runs. These are
+    kept in notes/.
+  - Particles: 0x085779B0 is a BtlvParticle life (+0xBC), already doubled by PLIFE.
+  - The 1..15 counters with a 0..1 lerp (0x085537B8 etc.) are `TransVec` (vtable 0x007D9154,
+    counter +0x28, dur +0x2C, done +0x30, update 0x7C9BA8): TVEC already doubles their dur, so
+    they are fine (fastcnt lists them because they step every VBlank with 2x dur).
+  - Field regression with all hooks: `step_60hz.py 60` ratios 0.98/0.97/0.98.
+  - `cheats.txt` regenerated (battle entry text unchanged; new DllBattle hooks are in the field
+    entry, guarded by the original word). **Still not pushed**: the Retroid was never on adb.
+- 2026-12-10 (session 6): **field leftovers closed** (all in `town.st`, checked with the new
+  `notes/tracecmp.py`: orig vs 60+patch traces of a few addresses, change spans per event):
+  - BLINK: `0x082997C8` is the player model's eye-blink countdown (u32 at r4+0x274, r4 = 0x08299554,
+    -1 per update, random reload). Writer: DllField 0x0072B8C8 (found in `field_dec_cands.txt`
+    with `t_blink.py`; the code.bin hits 0x15E2E8 / 0x160388 are a queue pop and a lock release:
+    NOPing them stalls everything, false positives). Hook `sub r2,r2,#1` at 0x0072B8C0, ODD-gated.
+    Now 2 VBlanks per step as in the original.
+  - TURN: `0x08D21EAC` is a float driven by an NPC **turn in place**: byte counter obj+0x2C
+    (0x08D21D90) 0..dur, dur byte +0x2D = 8, update 0x00774244 lerps the facing angle
+    (sin/cos at 0x08D21484..) by counter/dur. Writer found with `incb_cands.txt` + `t_turn.py`
+    (0x00774268). Fix: double the dur where the turn starts (`strb r6,[r4,#0x1D]` at 0x00775570,
+    clamped to 255): smooth at 60, 17 VBlanks per turn in both. The 27-VBlank events of the same
+    float (NPC steps) were already 1x through DUR.
+  - `0x0860E6B8` (u32, "accelerating"): harmless. Under the patch every other value equals the
+    original's at the same VBlank: it is already 1x, just interpolated (2x change count only).
+  - Both new hooks are DllField-only (DllBattle has other words there; battle hook list unchanged).
+  - `turnlen.py patch`: 866 / 869 / 875 over three runs with the same hooks (bench varies by a few
+    VBlanks run to run; orig 871). `step_60hz.py 60` X ratios 0.981 / 0.969 / 0.980.
+  - `cheats.txt` regenerated (caves end at 0x579CC4; ~0x330 bytes of padding left). Not pushed:
+    adb showed the Retroid once but Azahar was running, then it went offline. The Retroid's file
+    is still the session 3/4 version.
+- 2026-12-11 (session 7): **the player's 2x list from the Retroid** (items of "Next" 2b):
+  - JUMP (ledge hop): new bench state `states/ledge.st` (Route 101, (1773, 2421), facing a
+    south ledge; hold DOWN). The jump does not use StartMove: DllField `StartJump` 0x774B3C fills
+    the move object's work (+0x10: +0 kind, +1 height table, +2 signed byte counter, +3 signed byte
+    dur = 16); the update 0x776030 moves by counter/dur and takes the height from the float table
+    `[0x7E8670 + type*64]` at index 15*counter/dur. Hook `strb r9,[r5,#3]` at 0x774BCC doubles dur
+    (clamp 127). Bench: 32 VBlanks per hop as the original, position smooth at 60, height equals
+    the original's at every VBlank (it steps every 2 VBlanks: integer index; could be lerped later).
+  - INPUT1/INPUT2 (pause menu cursor jumped 2 per press and repeated 2x): not a menu bug.
+    `gfl::ui::Device` update 0x3702B0 refreshes its latched trigger/repeat buffers only when
+    VBlank counter `[+0x18] % div == 0`, div = byte table 0x6173F8 indexed by the device frame
+    rate `[+0x14]` (1 = 30 fps -> 2). So at 30 Hz a press stays latched for 2 VBlanks and every
+    update at forced 60 saw it twice. Hooks on both `ldrb r1,[r8,r0]` (0x37032C, 0x37053C):
+    div = 1 while `[sys+0xD] == 0` (engine really at 60). Bench (`town.st` + X, then hold DOWN):
+    13 cursor moves in 80 VBlanks like the original, regular 5-VBlank repeat, first move 1 VBlank
+    earlier. Global: battle menus and PlayNav get the same fix. Menu open animation: fine
+    (rate2x with X held shows only a ±0.01 jitter word).
+  - NEWS1/NEWS2 (BuzzNav news lady): chars already printed at the original speed (PRINT); the
+    pause between lines was 2x. Text window update code.bin 0x419998 (called from DllField
+    0x79BB08) counts its wait `+0xE0` down twice per update (0x4199E4 and 0x419AC4 `subgt`):
+    both ODD-gated. Bench (`news.st`: `town.st` + tap BuzzNav at (295,160), 30 VBlanks): the line
+    pause is 31 VBlanks in both; a ~4-VBlank transition per line is still fast (line starts at
+    VBlank 353 vs 370 after 4 lines; was ~20 per line). Not found in the heap (window.py shows
+    nothing between the pause end and the next line).
+  - Opening cinematic (item 5): the pre-title intro (intro.st, first 300 VBlanks) and the new-game
+    professor intro (`states/newgame.st`, from a new game with the 2026-12-09 backup save in a
+    private save dir `out/oras/ownsave`) do not load DllField (`[0x7750A0]` != DUR's word), so the
+    cheat never forces 60 there: they run at their own 30 Hz, normal speed. The move-in truck and
+    Littleroot do load DllField.
+  - Sparkle (item 3): the 2026-12-09 backup save is not a game in progress (it starts a new game),
+    so "the first town of the player's own save" is Littleroot right after the truck. `town.st`
+    (downloaded save, AreaNav on the bottom screen) has no moving pixels on the bottom screen in
+    80 VBlanks; neither does the new game (truck, Littleroot house, 90 VBlanks, orig and patch).
+    Not reproduced: need a screenshot or the exact spot from the player (outside? a PlayNav app?).
+  - Method: the debug core's `emu.watch` (docs/3DS.md) found the BuzzNav timer writer in seconds
+    after two NOP bisections over ~1100 candidates found only false positives (list erase/queue pop).
+  - `turnlen.py patch` 868, `step_60hz.py 60` X ratios 0.981 / 0.969 / 0.980. Caves end at
+    0x579DC4 (~0x23C bytes of padding left). `cheats.txt` regenerated. `notes/build_mod.py`
+    (another session's mod builder) picks up the new hooks (JUMP in DllField.cro, the rest in
+    code.ips).
+- **Next** (session 7): (a) DONE 2026-12-11: `cheats.txt` pushed (md5 f62db1fc, session 7 build: JUMP,
+  INPUT1/2, NEWS1/2; previous Retroid file backed up in a local backup folder); then replaced the same day by
+  the Azahar MOD (another session, 10:00: load/mods/000400000011C400 code.ips + DllField/DllBattle.cro
+  from build_mod.py, same 34 hooks; cheats file = Sin contornos + short enabler). Deliver fixes as
+  the mod from now on; never push the long cheats.txt again. User to test: ledge hop, pause menu cursor
+  with the D-pad (and battle menus), BuzzNav news; ask for a screenshot of the bottom-left sparkle.
+  (b) Optional: lerp the jump height between table entries (now steps every 2 VBlanks); the ~4
+  VBlank per-line BuzzNav transition. (c) The mod build (`notes/build_mod.py`) is another session's
+  work in progress; it already includes these hooks.
+- **Next** (older, in order): (1) push `cheats.txt` when `adb devices` shows the Retroid and Azahar is not
+  running; ask the player to test the field (and a field dialogue: PRINT is new and global) and a
+  wild battle (turn length now matches the original on the bench). (2) Field leftovers are done;
+  rerun `rate2x.py town.st` if the player still sees something at 2x. (2b) **User's Retroid report
+  (2026-12-10, build md5 bcc13b44, i.e. session 5 without BLINK/TURN; field holds 60 fps)**, still
+  2x: the ledge-jump hop; start/pause menu cursor repeat with the D-pad (maybe the menu open
+  anim too); the bottom-left 2D sparkle anim on the touch screen in the first town of the player's
+  own save (LYT did not cover it); the bottom-screen PlayNav apps, e.g. the news lady talking very
+  fast; check also the new-game opening cinematic at 60. The player was retesting battles with
+  that build (results go to the session "ORAS: find player movement code"). Local `cheats.txt`
+  (with BLINK/TURN) is newer than the Retroid's: push it once that battle test is over.
+  (3) Battle leftovers only if the player reports them: the last ~5 VBlanks
+  (message close?), other move kinds, trainer battles, switching, catching, the EXP bar (GAUGE
+  covers BtlvGaugeSelf only; the enemy gauge class may differ). (4) Surf and MoveActor accel
+  only if the player's report says so.
 - Next, from the player's 2x list: NPCs, wind/grass ground effects, bottom-left sparkles and the
   touch-screen menus outside battle, surf. Then battles at 60 (they are 30 fps now).
 - Next (old list, superseded by the player's report above): (1) user test on the Retroid: walking/running speed and smoothness, NPCs (probably also go
@@ -317,9 +501,35 @@ User data on the Retroid:
 | 0x00106848 | main loop: `FrameSystem_Run(sys)` (0x10684C), then 0x10D3DC (post-frame: per-display callbacks) |
 | 0x00142350 | returns 1 when the 3D slider is up (`[x+0x80] > threshold`); drives the stereo depth float |
 | 0x00110F14 | sets byte +0x14 on every display buffer (called with 1 for 30 Hz, 0 for 60 Hz) |
+| 0x003C4F98 | code.bin `SeqSys::Update(sys, steps)` (tool::seqeditor battle sequences); DllBattle import thunk word 0x006F427C (SEQ hook: steps 0 on odd VBlanks). Seq: +0x14 frame, +0x18 length, +0x1C done |
+| 0x00382124 | `gfl::grp::g3d::H3dAnimationSlot` frame advance (+0x28 += +0x30), vtable 0x005DD9F8; H3D hook 0x00382128 (global) |
+| 0x003A5EE8 | `print::MsgWin` (vtable 0x005DF748) char wait `add r0,r0,#1` on +0x29 vs speed +0x28; TEXT hook (global) |
+| 0x0071DEE4 | DllBattle `BtlvUiMsgWin` (vtable 0x007D82A0) post-message wait +0xD4 `subs`; MSGW hook |
+| 0x00731050 | DllBattle BattleViewSystem (vtable 0x007D87BC) idle timer +0x860 `add`; IDLE hook |
+| 0x00726140 | DllBattle 5-state idle controller (state at +8, timer +0x14 `subs` at 0x726180 = BWAIT hook) |
+| 0x007C9C58 / 0x007C9F38 / 0x007CA2D4 | DllBattle `gfl::math::TransVec<...>::Start` (dur in r3, `mov r7,r3` = TVEC1-3 hooks); children `TransLiner<float>` vtable 0x007D90A0 |
+| 0x0077A52C | DllBattle `btl::BtlvParticle` (vtable 0x007D81D8) init: life +0xBC from r8; PLIFE hook |
+| 0x00709D7C | DllBattle `MainLoop` (sub-state of MainModule 0x70D058): server step (0x709DD8 / 0x709E08), 4 client steps (0x709E44), then the view ([r5+0x14] vtable+0x34). LSRV / LSRV2 / LCLI hooks |
+| 0x00726D54 | DllBattle BattleMainProc UpdateFunc (phase [proc+0x40]: 0 init 0x7076D0, 1 main 0x70D058, 2 end 0x70CD74); proc instance 0x08C65224, MainModule [proc+0x3C] (0x081FB500 in battle_turn.st) |
+| 0x0071F4A4 | DllBattle `BtlvGaugeSelf` (vtable 0x007D8324) gauge update: +0x48 drain steps, +0x4C hold; GAUGE hook 0x71F534 |
+| 0x0073594C | DllBattle BattleViewSystem +0x758 start delay (`addlt`, negative -> 0) before a move sequence steps; VDLY hook |
+| 0x003A6AF4 | code.bin `print::MsgWin` update state machine (+0x2D: 4 = printing via 0x3A5F18, +0x30 string position); PRINT hook 0x3A6C70 |
+| 0x007D9154 | DllBattle `gfl::math::TransVec` vtable (update 0x7C9BA8: counter +0x28, dur +0x2C, done byte +0x30) |
+| 0x007D879C / 0x007D8AEC / 0x007D8BEC | vtables `btl::BtlvUiActSelect`, `btl::app::ActionSelect`, `btl::app::SingleWazaSelect` (bottom-screen menus) |
+| 0x08C3BEB4 (bit 0) | VBlank parity used by the `ODD` cave helper |
+| 0x0072B8C0 | DllField player model eye-blink countdown `sub r2,r2,#1` (u32 [r4+0x274], 0x082997C8 in town.st); BLINK hook |
+| 0x00774244 / 0x00775570 | DllField turn in place: update (byte counter [obj+0x2C] += 1, angle lerp by counter / dur [obj+0x2D]) / start (`strb r6,[r4,#0x1D]` = dur; TURN hook) |
+| 0x00774B3C / 0x00776030 | DllField `StartJump` (work = move obj +0x10: kind, height table, s8 counter +2, s8 dur +3; JUMP hook 0x774BCC) / jump update (pos by counter/dur, height table 0x7E8670 + type*64 at 15*counter/dur) |
+| 0x003702B0 | `gfl::ui::Device` update (vtables `gfl::ui::VectorDevice` 0x005DD604, `CTR_CrossKey` 0x005DD5D4): latch when VBlank `[+0x18] % div == 0`, div = table 0x6173F8 [+0x14 frame rate] = 1/2; INPUT1/INPUT2 hooks 0x37032C / 0x37053C. Device objects around 0x08C3BE9C (town.st) |
+| 0x00419998 | code.bin text window update (BuzzNav/PlayNav talk), wait timer +0xE0 -1 twice per update (NEWS1 0x4199E4, NEWS2 0x419AC4); called from DllField 0x79BB08 (fast mode loops it up to 3 more times) |
 | 0x005C3280 / 0x005DC790 | typeinfo / vtable of `nw::anim::AnimFrameController` (RTTI present: NW4C `nw::gfx`, `nw::lyt`, `nw::anim`, `nw::snd`) |
 
 ## Lessons
+- A per-update counter that ends early under the patch is often a symptom: check whether the object
+  is closed by another system (e.g. the battle idle controller closes when the move sequence starts).
+- Integer per-update work (counters, waits, seq frames) is halved with the `ODD` helper (run it on
+  every other VBlank) instead of scaling values; durations set once at init (StartMove, TransVec,
+  particle life) are doubled instead.
 - Azahar's `code.ips` patches the **decompressed** code.bin, offsets = address - 0x100000.
 - The engine is fixed-step: game state advances once per update(), there is no global delta time.
 - Community "60FPS" codes for 3DS Pokemon (X/Y/ORAS/SM/USUM) all flip the same engine mode flag and say
@@ -356,7 +566,35 @@ User data on the Retroid:
 - Look for the step at its consumer, not at its setter: the player anim step is re-set every
   update by SetStepFrame, but every motion anim goes through one adder (0x3AE5F4). Halving a
   consumer that everyone uses (with the boost gate) fixed thousands of battle values at once.
+- **Separate logic from view.** When a state machine advances one step per update with many
+  one-update handshakes, no single counter is "2x": run the logic (here the battle server and
+  clients) on even VBlanks and leave the view at 60. Find the split by gating candidate calls and
+  measuring the whole sequence; a gate that also covers the view overshoots (double halving).
+- **Drift map:** record, per heap word, the first VBlank it changes in orig and in patch (same
+  state); words that change once or twice mark events, and the drift (orig - patch) per event
+  shows exactly which phase is still fast. Then `notes/window.py`-style "changes in this window, stops
+  after it" finds the counter of that phase.
+- NOP-bisect false positives: NOPing a lock release or a queue pop (code.bin 0x160388, 0x15E2E8)
+  stalls the whole frame, so every counter "stops". Check what a hit is before hooking it; build
+  candidate lists per module (field CRO `field_dec_cands.txt`, byte incs `incb_cands.txt`) and
+  per store width (str / strh / strb).
+- A value with 2x the change count is not always 2x: compare values at the same VBlank (an
+  interpolated value matches the original every other VBlank) or event spans (`tracecmp.py`).
+- `turnlen.py` varies by a few VBlanks between runs with identical hooks (866-875); compare
+  against that spread, not one number.
+- A conditional instruction hooked with `bl` (e.g. `addlt`) must keep the flags the following
+  conditional instructions test: GATE clobbers them; restore with `msr CPSR_f, #imm`.
 - Both DllField and DllBattle load at 0x006F3000: CRO hooks must check the original word (the cheat
   does with type 5; bench scripts must use `patch60.apply`).
+- **Watchpoints first.** `Emu3DS(rom, debug=True).watch(addr, size, frames=...)` gives the writer's
+  block PC and LR in seconds; NOP-bisect only when the debug core is missing. Two bisections over
+  ~1100 code.bin candidates returned only list-erase / queue-pop false positives.
+- A per-press bug at forced 60 can be the input layer, not the menu: `gfl::ui` devices latch input
+  for 1 or 2 VBlanks by their own frame-rate setting, so a 30 Hz-configured device repeats each
+  press to two 60 Hz updates. Check the raw latched buffers before hunting cursor code.
+- A timer that drops by 2 per update is often two `-1` sites in one update (or the update called
+  twice), not a "VBlanks per update" step: read the writer before scaling.
+- Bench states with another save: `Emu3DS(rom, savedir=...)` with a copied Azahar user dir; a
+  state already holds the loaded save, so boot fresh to read a different one.
 - Azahar's software renderer crashes on ORAS's opening cinematic (unchecked texture reads); the bench
   survives it only thanks to `swguard`. Heavy 3D scenes run at ~8 fps on the bench: work from states.

@@ -11,12 +11,8 @@ cave = out.stdout.strip().splitlines()
 assert int(cave[-1].split()[0], 16) < 0x023DF400, "cave overlaps its variables"
 lines = open(os.path.join(g, "codes.txt")).read().splitlines()
 i = next(k for k, l in enumerate(lines) if l.startswith("023DEC00") or l.startswith("023DF000"))
-j = next(k for k, l in enumerate(lines) if l.startswith("# ov021 (field) loaded"))
+j = next(k for k, l in enumerate(lines) if l.startswith("# The field's seq-3 logic/draw table"))
 lines[i:j] = cave
-# main loop hook: blx to loopend, the cave's first instruction
-asm = subprocess.run([sys.executable, os.path.join(root, "tools/asm.py"), "asm", "020051A0",
-                      ".thumb; blx 0x" + cave[0].split()[0]], capture_output=True, text=True).stdout.split()
-lines = [" ".join(asm[:2]) if l.startswith("020051A0 ") else l for l in lines]
 # table hooks: entry_logic = first word, entry_draw = the second "push" (same push as entry_logic)
 push = "E92D4FF7"   # push {r0, r1, r2, r4-r11, lr}: first instruction of entry_logic and entry_draw
 upd, drw = [c.split()[0] for c in cave if c.split()[1] == push][:2]

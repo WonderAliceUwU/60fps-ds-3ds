@@ -4,9 +4,11 @@ import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../tools"))
 from asm import assemble
 G = os.path.join(os.path.dirname(__file__), "..")
+CAVES = os.environ.get("SS_CAVES", os.path.join(G, "caves"))  # experiments: build from a copy of the caves
+OUT = os.environ.get("SS_CODES", os.path.join(G, "codes.txt"))  # ... into another codes file
 
 def cave(addr, name):
-    src = open(os.path.join(G, "caves", name)).read()
+    src = open(os.path.join(CAVES, name)).read()
     return [f"{a:08X} {v:08X}" for a, v in assemble(addr, src)]
 
 def tblx(site, target, what):
@@ -30,16 +32,20 @@ events (scripts, dialogue, cutscenes, warps, battle transition) stay at 30. Flag
 CPU load fallback (caves/load.s): when steps stop fitting in one frame (heavy scenes, following Pokemon on
 a slow emulator) it goes back to 30 instead of slow motion, and returns to 60 when the scene is lighter.
 Battle part (caves/battlegate.s): inert unless the optional "Battles at 60" writes its enable byte.""",
-    cave(0x023DF000, "gate.s") + cave(0x023DF280, "load.s") + cave(0x023DF330, "battlegate.s") + tblx(0x02000DF4, 0x023DF000, "was ldr r0,[r4,#0x30] + cmp r0,#0"))
+    cave(0x023DF000, "gate.s") + cave(0x023DF280, "load.s") + cave(0x023DF328, "battlegate.s") + tblx(0x02000DF4, 0x023DF000, "was ldr r0,[r4,#0x30] + cmp r0,#0"))
 sec("""Walking and animations at the original speed in the overworld (cave source: caves/field.s). While the
 gate flag is set: MovementAction_InitWalk 0x020624CC (every map object) halves the distance per step and
 doubles the duration, InitWalkOnSpot 0x020627B0 doubles its duration, and Sprite_UpdateAnim 0x020249B0
 (2D cell anims), billboard GetAndAdvanceAnim 0x020243A4 (overworld characters) and
-Easy3DAnim_UpdateLooped 0x02018124 halve their frame delta.""",
+Easy3DAnim_UpdateLooped 0x02018124 halve their frame delta. Movement action Delay 0x02062D54 (waits in
+movement scripts, caves/field2.s) counts 2N+1 steps, InitJump 0x02062958 (ledges, hops) halves distance and
+height step per step and doubles the duration.""",
     cave(0x023DF060, "field.s")
     + tblx(0x020249B2, 0x023DF060, "Sprite_UpdateAnim") + tblx(0x020243A6, 0x023DF078, "billboard anim")
     + tblx(0x02018126, 0x023DF094, "Easy3DAnim_UpdateLooped") + tblx(0x020624D4, 0x023DF0B0, "MovementAction_InitWalk")
-    + tblx(0x020627C2, 0x023DF0D0, "InitWalkOnSpot"))
+    + tblx(0x020627C2, 0x023DF0D0, "InitWalkOnSpot")
+    + cave(0x023DFC00, "field2.s") + tblx(0x02062D60, 0x023DFC00, "movement action Delay")
+    + tblx(0x02062968, 0x023DFC28, "InitJump: distance, duration") + tblx(0x0206297C, 0x023DFC48, "InitJump: height step"))
 sec("""3D animations at the original speed in the overworld (cave source: caves/anim3d.s): Easy3DAnim_Update
 0x0201815C and Simple3D_UpdateAnim 0x020698E8 halve their frame delta while the gate flag is set.""",
     cave(0x023DF100, "anim3d.s")
@@ -48,13 +54,14 @@ sec("""3D animations at the original speed in the overworld (cave source: caves/
 sec("""Field map overlay patches (cave source: caves/overlay.s). Overlay 1 shares its addresses with other
 overlays, so the gate patches it itself every step while the original/patched words are there:
 animated map textures (water, flowers: frame duration x2 at 60) and map prop animations (doors,
-looping props: updated every other step at 60).""",
-    cave(0x023DF160, "overlay.s"))
+looping props: updated every other step at 60) and the emote effect ("!" over a character: bounce and
+wait at the original speed, caves/fxtable.s).""",
+    cave(0x023DF160, "overlay.s") + cave(0x023DFC80, "fxtable.s"))
 
 def battle_cave():
     """caves/battle.s without its variables (0x023DF400-0x023DF41F) and the zero tail of the WHITE list:
     the cheat engine would reset the variables every frame."""
-    c = [(a, v) for a, v in assemble(0x023DF400, open(os.path.join(G, "caves", "battle.s")).read())
+    c = [(a, v) for a, v in assemble(0x023DF400, open(os.path.join(CAVES, "battle.s")).read())
          if not 0x023DF400 <= a < 0x023DF420]
     while len(c) > 1 and c[-1][1] == 0 and c[-2][1] == 0:
         c.pop()  # keep one zero: the WHITE terminator
@@ -66,7 +73,10 @@ def hook(site, target, what):  # Thumb entry hook: ldr r3,[pc,#0] + bx r3 + lite
 
 sec("""Optional: Battles at 60. Battles run at 60 fps at the original speed (cave source: caves/battle.s).
 Needs the "60 FPS" codes. Per-step battle logic, tasks, particles, Pokemon sprite anims and color fades, brightness, fades
-and sound ticks run only on even steps (original timing); drawing runs every step.""",
+and sound ticks run only on even steps (original timing); drawing runs every step. Also overworld scenes at 60:
+scripts, dialogue, cutscenes and warps (field task runner 0x02050544, event SysTasks, fades, sound on even steps,
+map objects and the field's own tasks every step), and in the free overworld the map name banner, warp-in
+wipe and fades at the original speed.""",
     battle_cave()
     + tblx(0x0201F8A8, 0x023DF420, "SysTaskManager_ExecuteTasks callback call")
     + tblx(0x0203E3AE, 0x023DF424, "ApplicationMain_Battle: bl Battle_Main")
@@ -81,6 +91,8 @@ and sound ticks run only on even steps (original timing); drawing runs every ste
     + hook(0x0200D0D4, 0x023DF448, "SpriteSystem_FreeSpriteManager")
     + tblx(0x02000E2A, 0x023DF44C, "main loop: bl BrightnessController_Update")
     + tblx(0x0200812C, 0x023DF450, "PokemonSpriteManager_DrawSprites: bl sprite palettes/fades")
-    + ["223DF0F8 00000008   # enable \"Battles at 60\" (the gate counts it down per step): last, after the caves"])
-open(os.path.join(G, "codes.txt"), "w").write("\n".join(out))
+    + tblx(0x0203E0D6, 0x023DF454, "field main: bl field task runner")
+    + ["223DF0F8 00000008   # enable \"Battles at 60\" (the gate counts it down per step): last, after the caves",
+       "223DF0FC 00000008   # enable cutscenes at 60 (the gate counts it down per step)"])
+open(OUT, "w").write("\n".join(out))
 print(sum(1 for l in out if l and l[0] in "0123456789ABCDEF"), "codes")

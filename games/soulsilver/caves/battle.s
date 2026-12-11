@@ -14,7 +14,7 @@ saved:   .word 0, 0, 0, 0, 0        @ pressedKeysRaw, pressedKeysRepeatableRaw, 
 snap:    .word 0                    @ BFLAG, STEP copied at the start of the step (0x023DF414, 415), IN30 (416):
          .word 0, 0                 @ the gate changes them mid-step, before the 2nd text printer run, fades, sound
 
-@ 0x023DF420 fixed entry points (420-450) (the patched sites jump here, so the code below can change freely)
+@ 0x023DF420 fixed entry points (420-454) (the patched sites jump here, so the code below can change freely)
     b     task                  @ 420 SysTaskManager_ExecuteTasks callback call
     b     bmain                 @ 424 ApplicationMain_Battle
     b     fade                  @ 428 ExecScreenFade
@@ -28,6 +28,7 @@ snap:    .word 0                    @ BFLAG, STEP copied at the start of the ste
     b     sfree                 @ 448 SpriteSystem_FreeSpriteManager (entry hook)
     b     bright                @ 44C BrightnessController_Update
     b     pal                   @ 450 Pokemon sprite palettes and color fades
+    b     ftask                 @ 454 field task runner (scripts, events)
 
 @ call30: r12 = function (Thumb, +1), r0-r3 its arguments. Skipped on odd steps while BFLAG
 @ (returns r0 = 0), otherwise run with FLAG cleared. Without BFLAG a plain call.
@@ -69,6 +70,10 @@ task:
     cmp   r3, r5
     bxeq  r12
     ldr   r3, litWhite
+    adr   r2, snap
+    ldrb  r2, [r2]
+    cmp   r2, #2                @ event or free step: the field's own tasks run every step
+    ldrge r3, litWhiteEv
 2:  ldr   r2, [r3], #4
     cmp   r2, #0
     beq   call30
@@ -79,6 +84,16 @@ task:
 @ Battle application main: ApplicationMain_Battle 0x0203E3AC, site 0x0203E3AE (was bl Battle_Main)
 bmain:
     ldr   r12, litBattleMain
+    b     call30
+@ Field main 0x0203E0CC: field task runner 0x02050544 (script VM, events, warps), site 0x0203E0D6.
+@ Skipped (r0 = 0, "task not finished") on odd event steps. Free steps (BFLAG 3) run it as it is
+@ (a task the player starts runs in the same step, as in the original).
+ftask:
+    ldr   r12, litFTask
+    adr   r1, snap
+    ldrb  r1, [r1]
+    cmp   r1, #3
+    bxeq  r12
     b     call30
 @ Main loop: BrightnessController_Update (site 0x02000E2A), ExecScreenFade (0x02000E2E), SoundSystem_Tick
 @ (0x02000E3C): brightness, screen fades and sound fades once per original step.
@@ -116,10 +131,23 @@ input:
     ldr   r1, litSys
     adr   r2, saved
     ldrb  r3, [r0]              @ FLAG of the gate just run (after the CPU load fallback)
-    ldrb  r12, [r0, #9]         @ BCAND (battlegate.s)
-    and   r3, r3, r12
-    strb  r3, [r0, #0xA]        @ BFLAG (0x023DF0FA): 1 = battle step at 60
+    cmp   r3, #0
+    ldrneb r3, [r0, #9]         @ BCAND (battlegate.s)
+    strb  r3, [r0, #0xA]        @ BFLAG (0x023DF0FA): 1 = battle step at 60, 2 = event step at 60
     ldrh  r3, [r0, #0xA]        @ BFLAG, STEP
+    and   r12, r3, #0xFF        @ odd battle/event step (BFLAG 1, 2) with a new press (keys or touch):
+    sub   r12, r12, #1          @ take it now, this step becomes even. Waiting for the next even step
+    cmp   r12, #1               @ made menus answer a step late (see GAME.md lesson 15)
+    bhi   5f
+    tst   r3, #0x100
+    beq   5f
+    ldr   r12, [r1, #0x48]      @ pressedKeys
+    ldrh  r6, [r1, #0x64]       @ touchPressed
+    orrs  r12, r12, r6
+    addne r3, r3, #0x100
+    movne r12, r3, lsr #8
+    strneb r12, [r0, #0xB]      @ STEP
+5:
     ldrb  r12, [r2, #0x14]      @ BFLAG of the previous step
     strh  r3, [r2, #0x14]       @ snapshot for this step
     orr   r12, r12, r3
@@ -135,8 +163,10 @@ input:
     mvn   r12, #0
     cmp   r4, #4
     moveq r12, r12, lsr #16     @ touchPressed is a halfword (touchHeld above it)
-    tst   r3, #0xFF
-    beq   3f                    @ not a battle step at 60: drop
+    and   r0, r3, #0xFF
+    cmp   r0, #3
+    cmpne r0, #0
+    beq   3f                    @ not a battle or event step at 60 (free steps read keys every step): drop
     tst   r3, #0x100
     beq   2f
     ldr   r0, [r5]              @ odd step: save
@@ -417,10 +447,25 @@ litSplDraw:    .word 0x020981D4
 litMs1:        .word 0x020094FD
 litMs2:        .word 0x0200812B
 litWhite:      .word white
+litWhiteEv:    .word whiteev
+litFTask:      .word 0x02050545    @ field task runner
 litRlist:      .word 0x023DFB60    @ RLIST: 8 sprite managers (not written by the codes)
 litSLU:        .word 0x0202457D    @ SpriteList_Update
 litHeapFree:   .word 0x0201AB0D
 litMvars:      .word 0x023DFB00    @ sprite interpolation variables (not written by the codes)
+@ Event steps: the tasks of the free overworld (they already run at 60 there, rescaled by FLAG), found
+@ by notes/task_census.py in states 1, 3, 4, 6. Event tasks (text printers, movement scripts, door and
+@ fade tasks, camera) are throttled.
+whiteev:
+    .word 0x0205F12D            @ map objects
+    .word 0x02068BFD
+    .word 0x021EB56D            @ (ov1 field tasks)
+    .word 0x021F69C1
+    .word 0x021FA565
+    .word 0x021FA7F9
+    .word 0x021FD4F5
+    .word 0x0225A321
+    .word 0x021FA71D            @ (gSystem +0x20 manager)
 @ Tasks that run every step (drawing, and tasks rescaled for 60). Callback addresses (Thumb +1), 0 ends.
 white:
     .word 0x02239811            @ SysTask_DrawSprites (ov12): draws every step

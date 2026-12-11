@@ -1,0 +1,182 @@
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index 54df4dc..c37f9ee 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -760,3 +760,80 @@ size_t retro_get_memory_size(unsigned id) {
+ void retro_cheat_reset() {}
+ 
+ void retro_cheat_set(unsigned index, bool enabled, const char* code) {}
++
++// ---------------------------------------------------------------------------------------------
++// emu3ds debug API (ds-60fps test bench): memory watchpoints through Azahar's own watchpoint
++// pages. Accesses to a watched page leave the JIT fast path; every access that overlaps a watched
++// range is recorded with the guest PC and LR (with the JIT, PC is the last synced PC, usually the
++// start of the block; use the interpreter, citra_use_cpu_jit=disabled, for the exact instruction).
++#include <mutex>
++#include "core/hle/kernel/process.h"
++namespace {
++struct Emu3dsWatch {
++    u32 addr, size;
++    bool reads;
++};
++struct Emu3dsHit {
++    u32 vaddr, size;
++    u64 value;
++    u32 pc, lr, write;
++};
++std::mutex emu3ds_mutex;
++std::vector<Emu3dsWatch> emu3ds_watches;
++std::vector<Emu3dsHit> emu3ds_hits;
++constexpr size_t EMU3DS_MAX_HITS = 1 << 20;
++
++void Emu3dsHook(u32 vaddr, u32 size, u64 value, u32 pc, u32 lr, bool write) {
++    std::lock_guard lock{emu3ds_mutex};
++    for (const auto& w : emu3ds_watches) {
++        if (vaddr < w.addr + w.size && vaddr + size > w.addr && (write || w.reads)) {
++            if (emu3ds_hits.size() < EMU3DS_MAX_HITS) {
++                emu3ds_hits.push_back({vaddr, size, value, pc, lr, write ? 1u : 0u});
++            }
++            return;
++        }
++    }
++}
++} // namespace
++
++extern "C" {
++RETRO_API int emu3ds_watch_add(uint32_t addr, uint32_t size, int reads) {
++    auto& system = Core::System::GetInstance();
++    auto process = system.Kernel().GetCurrentProcess();
++    if (!process || size == 0) {
++        return 0;
++    }
++    system.Memory().RegisterWatchpoint(*process, addr, size);
++    std::lock_guard lock{emu3ds_mutex};
++    emu3ds_watches.push_back({addr, size, reads != 0});
++    Memory::g_watch_hook = Emu3dsHook;
++    return 1;
++}
++
++RETRO_API void emu3ds_watch_clear() {
++    auto& system = Core::System::GetInstance();
++    auto process = system.Kernel().GetCurrentProcess();
++    std::lock_guard lock{emu3ds_mutex};
++    if (process) {
++        for (const auto& w : emu3ds_watches) {
++            system.Memory().UnregisterWatchpoint(*process, w.addr, w.size);
++        }
++    }
++    emu3ds_watches.clear();
++    Memory::g_watch_hook = nullptr;
++}
++
++/// Copies up to `max` hits (6 u32 each: vaddr, size, value, pc, lr, write) and removes them.
++RETRO_API size_t emu3ds_watch_hits(uint32_t* out, size_t max) {
++    std::lock_guard lock{emu3ds_mutex};
++    const size_t n = std::min(max, emu3ds_hits.size());
++    for (size_t i = 0; i < n; i++) {
++        const auto& h = emu3ds_hits[i];
++        const uint32_t rec[6] = {h.vaddr, h.size, static_cast<uint32_t>(h.value), h.pc, h.lr,
++                                 h.write};
++        std::memcpy(out + 6 * i, rec, sizeof(rec));
++    }
++    emu3ds_hits.erase(emu3ds_hits.begin(), emu3ds_hits.begin() + n);
++    return n;
++}
++}
+diff --git a/src/citra_libretro/libretro.osx.def b/src/citra_libretro/libretro.osx.def
+index 53a556a..130d918 100644
+--- a/src/citra_libretro/libretro.osx.def
++++ b/src/citra_libretro/libretro.osx.def
+@@ -25,3 +25,6 @@ _retro_unload_game
+ _retro_get_region
+ _retro_get_memory_data
+ _retro_get_memory_size
++_emu3ds_watch_add
++_emu3ds_watch_clear
++_emu3ds_watch_hits
+diff --git a/src/core/memory.cpp b/src/core/memory.cpp
+index c1dbbd0..4f902d8 100644
+--- a/src/core/memory.cpp
++++ b/src/core/memory.cpp
+@@ -44,6 +44,8 @@ constexpr u32 SIGSEGV = 11;
+ 
+ namespace Memory {
+ 
++WatchHook g_watch_hook = nullptr; // emu3ds: called on every access to a watched range
++
+ void PageTable::Clear() {
+     pointers.raw.fill(nullptr);
+     pointers.refs.fill(MemoryRef());
+@@ -169,6 +171,9 @@ public:
+     u32 GetPC() const noexcept {
+         return system.GetRunningCore().GetPC();
+     }
++    u32 GetLR() const noexcept {
++        return system.GetRunningCore().GetReg(14);
++    }
+ 
+     template <bool UNSAFE>
+     void ReadBlockImpl(const Kernel::Process& process, const VAddr src_addr, void* dest_buffer,
+@@ -642,6 +647,7 @@ T MemorySystem::Read(const std::shared_ptr<PageTable>& page_table, const VAddr v
+         ReadType value;
+         std::memcpy(&value, it->second.memory.GetPtr() + (vaddr & CITRA_PAGE_MASK), read_size);
+ 
++        if (g_watch_hook) g_watch_hook(vaddr, read_size, static_cast<u64>(value), impl->GetPC(), impl->GetLR(), false);
+ #ifdef ENABLE_GDBSTUB
+         if (GDBStub::CheckBreakpoint(vaddr, read_size, GDBStub::BreakpointType::Read)) {
+             GDBStub::Break(SIGTRAP);
+@@ -663,6 +669,7 @@ T MemorySystem::Read(const std::shared_ptr<PageTable>& page_table, const VAddr v
+         ReadType value;
+         std::memcpy(&value, GetPointerForRasterizerCache(vaddr), read_size);
+ 
++        if (g_watch_hook) g_watch_hook(vaddr, read_size, static_cast<u64>(value), impl->GetPC(), impl->GetLR(), false);
+ #ifdef ENABLE_GDBSTUB
+         if (GDBStub::CheckBreakpoint(vaddr, read_size, GDBStub::BreakpointType::Read)) {
+             GDBStub::Break(SIGTRAP);
+@@ -730,6 +737,7 @@ void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAd
+ 
+         std::memcpy(it->second.memory.GetPtr() + (vaddr & CITRA_PAGE_MASK), &data, sizeof(T));
+ 
++        if (g_watch_hook) g_watch_hook(vaddr, sizeof(T), static_cast<u64>(data), impl->GetPC(), impl->GetLR(), true);
+ #ifdef ENABLE_GDBSTUB
+         if (GDBStub::CheckBreakpoint(vaddr, sizeof(T), GDBStub::BreakpointType::Write)) {
+             GDBStub::Break(SIGTRAP);
+@@ -747,6 +755,7 @@ void MemorySystem::Write(const std::shared_ptr<PageTable>& page_table, const VAd
+         RasterizerFlushVirtualRegion(vaddr, sizeof(T), FlushMode::Invalidate);
+         std::memcpy(GetPointerForRasterizerCache(vaddr), &data, sizeof(T));
+ 
++        if (g_watch_hook) g_watch_hook(vaddr, sizeof(T), static_cast<u64>(data), impl->GetPC(), impl->GetLR(), true);
+ #ifdef ENABLE_GDBSTUB
+         if (GDBStub::CheckBreakpoint(vaddr, sizeof(T), GDBStub::BreakpointType::Write)) {
+             GDBStub::Break(SIGTRAP);
+@@ -788,6 +797,7 @@ bool MemorySystem::WriteExclusive(const VAddr vaddr, const T data, const T expec
+ 
+         bool ret = Common::AtomicCompareAndSwap(volatile_pointer, data, expected);
+ 
++        if (g_watch_hook) g_watch_hook(vaddr, sizeof(T), static_cast<u64>(data), impl->GetPC(), impl->GetLR(), true);
+ #ifdef ENABLE_GDBSTUB
+         if (GDBStub::CheckBreakpoint(vaddr, sizeof(T), GDBStub::BreakpointType::Write)) {
+             GDBStub::Break(SIGTRAP);
+@@ -807,6 +817,7 @@ bool MemorySystem::WriteExclusive(const VAddr vaddr, const T data, const T expec
+         const auto volatile_pointer =
+             reinterpret_cast<volatile T*>(GetPointerForRasterizerCache(vaddr).GetPtr());
+ 
++        if (g_watch_hook) g_watch_hook(vaddr, sizeof(T), static_cast<u64>(data), impl->GetPC(), impl->GetLR(), true);
+ #ifdef ENABLE_GDBSTUB
+         if (GDBStub::CheckBreakpoint(vaddr, sizeof(T), GDBStub::BreakpointType::Write)) {
+             GDBStub::Break(SIGTRAP);
+diff --git a/src/core/memory.h b/src/core/memory.h
+index d490734..81aa0cb 100644
+--- a/src/core/memory.h
++++ b/src/core/memory.h
+@@ -27,6 +27,10 @@ class DspInterface;
+ 
+ namespace Memory {
+ 
++/// emu3ds debug hook: (vaddr, size, value, pc, lr, is_write) for accesses to watchpoint pages.
++using WatchHook = void (*)(u32, u32, u64, u32, u32, bool);
++extern WatchHook g_watch_hook;
++
+ /**
+  * Page size used by the ARM architecture. This is the smallest granularity with which memory can
+  * be mapped.

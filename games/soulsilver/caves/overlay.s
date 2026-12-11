@@ -81,4 +81,4 @@ table:
     @ map prop update blx 0x023DF17C at 0x021E600A (two words around the unaligned site)
     .word 0x021E6008, 0xF01E6800, 0xF1F96800, 0
     .word 0x021E600C, 0x2002F9A1, 0x2002E8B8, 0
-    .word 0, 0, 0, 0
+    .word 1, 0x023DFC80, 0, 0      @ continues in caves/fxtable.s

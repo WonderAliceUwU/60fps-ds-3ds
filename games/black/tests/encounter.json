@@ -1,0 +1,120 @@
+{
+ "description": "Route 1: walk up/down in the grass until a wild battle starts, then pick the first move (Tackle). Watches two words of the battle overlay ov093 that sit where ov021's field table was: the codes must never write there (they used to, and the battle froze)",
+ "state": "states/11.dst",
+ "watch": {
+  "ov093_a": [
+   "021D36D0",
+   "u32"
+  ],
+  "ov093_b": [
+   "021D36D4",
+   "u32"
+  ],
+  "ov093_c": [
+   "021D36D8",
+   "u32"
+  ]
+ },
+ "count": {
+  "steps": "02188758"
+ },
+ "every": 20,
+ "frames": 1400,
+ "inputs": [
+  [
+   0,
+   16,
+   "UP"
+  ],
+  [
+   16,
+   16,
+   "DOWN"
+  ],
+  [
+   32,
+   16,
+   "UP"
+  ],
+  [
+   48,
+   16,
+   "DOWN"
+  ],
+  [
+   64,
+   16,
+   "UP"
+  ],
+  [
+   80,
+   16,
+   "DOWN"
+  ],
+  [
+   96,
+   16,
+   "UP"
+  ],
+  [
+   112,
+   16,
+   "DOWN"
+  ],
+  [
+   128,
+   16,
+   "UP"
+  ],
+  [
+   144,
+   16,
+   "DOWN"
+  ],
+  [
+   160,
+   16,
+   "UP"
+  ],
+  [
+   176,
+   16,
+   "DOWN"
+  ],
+  [
+   192,
+   16,
+   "UP"
+  ],
+  [
+   208,
+   16,
+   "DOWN"
+  ],
+  [
+   224,
+   16,
+   "UP"
+  ],
+  [
+   240,
+   16,
+   "DOWN"
+  ],
+  [
+   960,
+   6,
+   "A"
+  ],
+  [
+   1020,
+   6,
+   "A"
+  ],
+  [
+   1080,
+   6,
+   "A"
+  ]
+ ]
+}

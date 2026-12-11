@@ -3,7 +3,8 @@ Port of games/plat/notes/battle_probe.py. Time t counts steps in 30 fps units: a
 gate flag (60) counts 0.5, others 1, so both runs share one clock whatever speed DeSmuME reaches.
     battle_probe.py original|patch <state> <script> [--end T] [--shots t1,t2,...] [--extras "A|B"] [--runs N]
 <script>: comma list "t:KEYS:dur" (t and dur in 30 fps steps), or "every<N>:<KEYS>" (KEYS for 3 steps
-every N steps). The codes are applied as delivered (guarded parts, block writes).
+every N steps), or "rand<N>:<seed>[:touch]" (every N steps a random key, with touch also a random touch
+on the bottom-screen battle buttons). KEYS "T@x/y" touches the bottom screen at (x, y). The codes are applied as delivered (guarded parts, block writes).
 Prints events (hooked functions, first/last t of each run of calls), the share of battle steps at 60
 and the end t."""
 import sys, os
@@ -27,7 +28,7 @@ EXTRA_EVENTS = {}  # filled by other scripts that import this one
 G = "games/soulsilver"
 
 def codes_for(extras):
-    main_g, ex = split_groups(read_groups(f"{G}/codes.txt"))
+    main_g, ex = split_groups(read_groups(os.environ.get("SS_CODES", f"{G}/codes.txt")))
     g = load_game(G)
     codes = [c for p in chunked([c for _, cs in main_g for c in cs], g["guard"], g.get("blocks")) for c in p]
     for name, cs in ex:
@@ -35,7 +36,15 @@ def codes_for(extras):
             codes += [c for p in chunked(cs, g["guard"], g.get("blocks")) for c in p]
     return codes
 
+TOUCHES = ["T@128/90", "T@40/170", "T@128/170", "T@216/170",            # FIGHT, BAG, RUN, POKEMON
+           "T@64/60", "T@192/60", "T@64/120", "T@192/120", "T@128/178"]  # moves 1-4, cancel
 def parse_script(script, end):
+    if script.startswith("rand"):
+        import random
+        n, seed, *touch = script[4:].split(":")
+        rng = random.Random(int(seed))
+        pool = ["A", "A", "A", "B", "UP", "DOWN", "LEFT", "RIGHT"] + (TOUCHES if touch else [])
+        script = ",".join(f"{t}:{rng.choice(pool)}:3" for t in range(0, int(end), int(n)))
     if script.startswith("every"):
         n, ks = script[5:].split(":")
         script = ",".join(f"{t}:{ks}:3" for t in range(0, int(end), int(n)))
@@ -77,8 +86,16 @@ def main():
         e.on_exec(a, mk(n))
     out = f"out/ss_probe_{mode}"
     while clock["t"] < end:
+        if e.frame > 3 * end + 600:  # the step clock stopped (hang, or a screen outside the main loop)
+            os.makedirs(out, exist_ok=True); e.screenshot(f"{out}/stall.png")
+            print(f"STALL at t={clock['t']:g} frame={e.frame} pc={e.regs()['r15']:08X}"); break
         keys = [k for t, ks, d in inputs if t <= clock["t"] < t + d for k in ks.split("+")]
-        e.step(keys)
+        touch = [k for k in keys if k.startswith("T@")]
+        if touch:
+            e.e.input.touch_set_pos(*map(int, touch[0][2:].replace("/", ",").split(",")))
+        else:
+            e.e.input.touch_release()
+        e.step([k for k in keys if not k.startswith("T@")])
         if shots and clock["t"] >= shots[0]:
             os.makedirs(out, exist_ok=True)
             e.screenshot(f"{out}/t{shots[0]:g}.png"); shots.pop(0)

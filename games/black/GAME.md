@@ -3,6 +3,26 @@
 Internal ROM name `POKEMON B`, game ID `IRBO 106820A5`. Codes in `codes.txt`, tests in `tests/`.
 
 ## Current status
+- **Retroid report fixes (2026-12-10, evening)** after the player tested the 21:02 push:
+  1. **Battle crash on the first move: fixed.** While ov093 (battle) loads over ov021, ov021's
+     dispatcher words (the old AR condition) stay intact for ~14 frames, so the codes wrote the two table
+     pointers into ov093 code; the battle froze at "used Tackle!". Each table write is now conditioned on
+     the table word itself holding ov021's pointer. `tests/encounter.json` (field -> wild battle -> Tackle)
+     checks ov093 is byte-identical; bench states 6/13 start inside the battle and never showed it.
+  2. **Ghost / trail on the player: fixed.** Sprites are drawn from render items (billboard actors,
+     container items at [c+8] + i*0x1C, xyz at +4) that the logic step copies from the map objects with
+     the setter 0x0204F638; the cave only interpolated the map objects, so in the extra frame every sprite
+     was half a step ahead of the camera (player 1 px off every other frame). The setter is now hooked
+     (`b set_hook`) and logs each item's old position during the logic step; the extra draw writes the
+     midpoint and restores. Player screen y now matches the original exactly (`notes/` cap test: blocks
+     of 8 frames, no alternation), walking and on the bike.
+  3. "Some intro scenes still look 30": only the overworld field is patched; intro/cutscene procs are
+     other code. Not looked at.
+  - The arm9 patches (main loop 0x020051A0, setter 0x0204F638) are no longer AR codes: the cave applies
+    them while the field runs, only while the word is still original, with D-cache clean + I-cache
+    invalidate (melonDS caches; 0x0204F638 is in the compressed part of arm9, which starts ~0x0200800C).
+  - All tests OK (walk, run, stairs, grass, bike, encounter), delivered form boots, 386 codes / 14 parts.
+    Not pushed yet.
 - **Overworld 60 fps by interpolation, working in the bench** (2026-12-10, `caves/field.s`, codes.txt
   "60 FPS overworld", 9 guarded parts). Logic stays 30 steps/s (so no timer/speed rescaling at all); on
   the logic frame the cave also draws, with every map object and the G3D camera half way between the
@@ -86,6 +106,7 @@ Arena (0x023FFDA0): MAIN 0x023B47F0-0x023E0000, unused (zero in every state and 
 | ov021 0x02188B58 | field dispatcher; `blx r2` at 0x02188B86 calls table[seq][parity] | dis |
 | ov021 0x021D36B8 | field function table, 8 bytes per seq; seq 3 = 0x021D36D0 logic, 0x021D36D4 draw (hook) | dis, only ref at 0x02188BD4 |
 | 0x020051A0 | main loop `blx OS_WaitIrq` (4 bytes, 4-aligned; hook), main loop work after the field = the frame's tail | dis |
+| 0x0204F638 (ARM, arm9, compressed part) | render item position setter (r0 container, r1 index, r2 -> xyz). Called in the logic step by 0x0219F175 (player) / 0x0219F2A9 (NPCs) for the billboard actors (items 0x0227A410.. in state 2) | write hooks |
 | ov021 0x021AC3F8 / 0x0204F638 | DRAW callback (node+0xC8) of field effect/attachment nodes (0xD4 bytes, pool [fieldmap+0x94]+0x20, vtable 0x021D909C: init, delete, UPDATE 0x021AC3A5, DRAW): copies the owner map object's position (+y 0x1000) into render item [*(c+8)+idx*0x1C]+4 (setter 0x0204F638). Pure copy, no animation. Reached from DRAW via 0x021890AC -> 0x02189810 -> 0x021ABFEC -> 0x021AC074 -> 0x021AC18C | explorer, exec hooks |
 | ov021 0x02188759 / 0x02188911 | field logic / field draw | table 0x021D36B8 |
 | fieldmap (r1 of dispatcher, 0x022757AC in states) | +0x38 MMDLSYS, +0xA4 G3D camera, +0xC4 seq, +0xC9 parity | probes |
@@ -101,8 +122,9 @@ Arena (0x023FFDA0): MAIN 0x023B47F0-0x023E0000, unused (zero in every state and 
 ## Code caves (free memory in use)
 | Address | Purpose | Patched site |
 |---|---|---|
-| 0x023DEC00-0x023DF3FF | field cave (`caves/field.s`, ~0x408 bytes used): loopend first, then entry_logic/entry_draw | table 0x021D36D0/D4 (under the ov021 5-condition on 0x02188B7C/80); arm9 0x020051A0 |
-| 0x023DF400-0x023DFC57 | field cave variables: PREV 400, CUR 800, CAM C00 (+30 flag), DT C40, saved fm+0x28 C44, event-gate ptr/value C48/C4C, DEND C50, TAIL C54. Never written by codes | |
+| 0x023DE000-0x023DE7FF | ACT: 64 x 32 bytes, render items moved by the logic step (ptr, old xyz, saved xyz, written) | |
+| 0x023DEC00-0x023DF3FF | field cave (`caves/field.s`, ~0x5F0 bytes): loopend first, then entry_logic/entry_draw, set_hook, patch | table 0x021D36D0/D4 (each conditioned on its own original value); arm9 0x020051A0 and 0x0204F638 patched by the cave |
+| 0x023DF400-0x023DFC57 | field cave variables: PREV 400, CUR 800, CAM C00 (+30 flag), DT C40, saved fm+0x28 C44, event-gate ptr/value C48/C4C, DEND C50, TAIL C54, LOGN C58, LOGON C5C. Never written by codes | |
 
 ## To do
 - [x] Find the frame limiter (two-phase field, see Engine)
@@ -138,3 +160,13 @@ Arena (0x023FFDA0): MAIN 0x023B47F0-0x023E0000, unused (zero in every state and 
 10. Not every per-draw write is a side effect: check what it is (0x0227D3xx = attached-object positions
    re-synced from the interpolated map object at each draw: correct as is).
 11. Pokemon Black battles already run at 60 in the original; only the field alternates logic/draw.
+12. The bench states inside a battle cannot show overlay-swap bugs: test the transition (field -> battle)
+    with the delivered codes. Condition a write on the word being written (its original value), not on
+    other words of the same overlay: another overlay can be half loaded.
+13. Interpolate what the draw reads, not what the logic owns: map object positions are copied into
+    render items during the logic step. Measure the player's screen position per frame (a sprite that
+    moves 1 px every other frame relative to the original = ghost image on a fast screen).
+14. Patch arm9 code from the cave (field running = arm9 decompressed), only while the word is the
+    original, and do the cache maintenance (mcr c7,c10,1 / c7,c10,4 / c7,c5,1).
+15. A cave routine called before others must not clobber their inputs (patch clobbered r1 = fieldmap
+    and silently disabled all interpolation).

@@ -70,5 +70,34 @@ emu.screenshot("out/oras/shot.png")            # 400x480: top screen above botto
   core's threads call into a finalizing Python and crash.
 - Circle pad: `emu.stick = (x, y)`, each -1.0..1.0 (y +1 = down), tested (ORAS free movement).
 - Not done yet: touch input is wired (`emu.touch = (x, y)` on the bottom screen) but untested; no
-  `on_exec`/`on_write` hooks (would need the GDB stub or JIT hooks); no cheats (Gateway codes would
-  have to be applied by hand with `write`).
+  `on_exec` hooks; no cheats (Gateway codes have to be applied by hand with `write`).
+- Separate save dir: `Emu3DS(rom, savedir="out/<g>/modtest/save")` gives the core its own Azahar
+  user dir (nand, sdmc, `load/mods`), so a mod can be tested without touching other bench runs.
+
+## Memory watchpoints (debug core)
+**Use this instead of NOP-bisecting stores.** "Who writes this address?" takes seconds:
+```python
+emu = Emu3DS(rom, debug=True)          # loads out/azahar/azahar_debug_libretro.dylib
+emu.run(1); emu.load_state(st)
+for kind, size, value, vaddr, pc, lr in emu.watch(0x08D20814, 2, frames=40, keys="RIGHT"):
+    ...                                 # also watch_add / watch_hits / watch_clear, reads=True
+```
+The game runs normally (Azahar's own watchpoint pages: accesses to a watched page take the slow
+path and are recorded, nothing is dropped). `pc` is the PC dynarmic last synced, normally the start
+of the basic block that made the access (the store is at or after it); `lr` is the caller.
+Example (ORAS, walking right from `field.st`): the tile-step duration 0x08D20814 is written at
+PC 0x775084 (StartMove; the `strh` is at 0x7750A0) with LR 0x7336E8 (the walk call site). The same
+answer took a 27-candidate NOP bisection before. Watching costs little speed. States made with the
+official core load in the debug core.
+
+The debug core is Azahar 2127.1 built from source with `games3ds/tools/azahar-watch.patch` (a hook in
+`Memory::MemorySystem` watchpoint paths + 3 exported functions). Rebuild (~20 min on this Mac):
+```bash
+brew install cmake ninja
+git clone --depth 1 --branch 2127.1 --recurse-submodules --shallow-submodules https://github.com/azahar-emu/azahar.git out/azahar-src/src
+cd out/azahar-src/src && git apply ../../../games3ds/tools/azahar-watch.patch
+MACOSX_DEPLOYMENT_TARGET=11.0 cmake -G Ninja -DENABLE_LIBRETRO=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 . -B build && cmake --build build --target citra_libretro
+cp build/bin/Release/azahar_libretro.dylib ../../azahar/azahar_debug_libretro.dylib
+```
+`out/azahar-src` is ~3 GB with the build; `tools/clean.py out` may delete it (the dylib copy in
+`out/azahar/` is what the bench uses).

@@ -12,7 +12,9 @@
 @ Variables (not written by the codes): PREV 0x023DF400 (64 x 16: x y z inuse), CUR 0x023DF800
 @ (64 x 16: x y z written), CAM 0x023DFC00 (prev eye, prev target, cur eye, cur target, written),
 @ DT 0x023DFC40 (last draw duration in scanlines), DEND 0x023DFC50 (VCOUNT+1 when the dispatcher returned
-@ this frame, 0 = none), TAIL 0x023DFC54 (estimated lines from the dispatcher's return to the VBlank wait).
+@ this frame, 0 = none), TAIL 0x023DFC54 (estimated lines from the dispatcher's return to the VBlank wait),
+@ LOGN 0x023DFC58 (entries in ACT), LOGON 0x023DFC5C (1 while the logic step runs), ACT 0x023DE000-0x023DE7FF
+@ (64 x 32: render item position pointer, old xyz, saved current xyz, written flag).
 
 @ Main loop hook (arm9 0x020051A0 "blx OS_WaitIrq" -> "blx loopend", same length so a return address
 @ inside OS_WaitIrq stays valid when the code is first written). Measures the frame's tail: the work
@@ -68,10 +70,20 @@ entry_draw:
     b out
 
 logic:
+    bl patch
+    ldr r1, [sp, #4]
     bl snap
+    ldr r3, =0x023DFC58
+    mov r0, #0
+    str r0, [r3]
+    mov r0, #1
+    str r0, [r3, #4]
     ldmia sp, {r0, r1, r2}
     blx r2
     mov r6, r0
+    ldr r3, =0x023DFC5C
+    mov r0, #0
+    str r0, [r3]
     cmp r6, #0
     bne out
 @ time left? elapsed since the VBlank (line 192) + last draw + tail after the field + 8 lines margin
@@ -92,6 +104,7 @@ logic:
     bge out
     ldr r1, [sp, #4]
     bl mid
+    bl mid_act
 @ the per-frame updater at fieldmap+0x28 (tasks, effect anims) already ran in this frame's logic
 @ step: hide it from the extra draw, or it runs 3 times per 2 frames
     ldr r1, [sp, #4]
@@ -126,6 +139,7 @@ logic:
     ldr r0, [r3]
     str r0, [r1, #0x28]
     bl restore
+    bl rs_act
 out:
     bl vcount
     add r0, r0, #1
@@ -309,4 +323,137 @@ rs_cam:
     add r0, r5, #0x38
     stmia r0, {r2, r3, r4}
     pop {pc}
+
+@ ---- render item positions (billboard actors: player and NPC sprites) ----
+@ The logic step copies each map object's position into a render item with the setter 0x0204F638
+@ (r0 container, r1 index, r2 -> xyz, item = [r0+8] + index*0x1C, xyz at +4). The draw places the
+@ sprites from those items, not from the map objects, so they must be interpolated too (otherwise
+@ every sprite is half a step ahead in the extra draw: 1 px flicker, a ghost image).
+@ set_hook replaces the setter's first instruction (b set_hook, same length). While LOGON is set it
+@ logs each item's position before its first change in this logic step.
+set_hook:
+    ldr r3, [r0, #8]
+    mov r12, #0x1C
+    mla r3, r1, r12, r3
+    add r3, r3, #4
+    ldr r12, =0x023DFC5C
+    ldr r12, [r12]
+    cmp r12, #0
+    beq set_copy
+    push {r4, r5, r6, r7}
+    ldr r4, =0x023DFC58
+    ldr r5, [r4]
+    ldr r6, =0x023DE000
+    mov r7, #0
+set_find:
+    cmp r7, r5
+    bge set_add
+    ldr r12, [r6, r7, lsl #5]
+    cmp r12, r3
+    beq set_done
+    add r7, r7, #1
+    b set_find
+set_add:
+    cmp r5, #64
+    bge set_done
+    add r12, r6, r5, lsl #5
+    str r3, [r12]
+    ldmia r3, {r0, r1, r7}
+    stmib r12, {r0, r1, r7}
+    add r5, r5, #1
+    str r5, [r4]
+set_done:
+    pop {r4, r5, r6, r7}
+set_copy:
+    ldmia r2, {r0, r1, r2}
+    stmia r3, {r0, r1, r2}
+    bx lr
+
+@ write the midpoint of every logged item (old -> current), saving the current values
+mid_act:
+    push {r7, r8, r9, r10, lr}
+    ldr r7, =0x023DFC58
+    ldr r7, [r7]
+    ldr r8, =0x023DE000
+ma_l:
+    subs r7, r7, #1
+    bmi ma_end
+    ldr r0, [r8]
+    add r9, r8, #4
+    add r10, r8, #16
+    bl mid3
+    str r0, [r8, #28]
+    add r8, r8, #32
+    b ma_l
+ma_end:
+    pop {r7, r8, r9, r10, pc}
+
+@ put the current values back
+rs_act:
+    ldr r12, =0x023DFC58
+    ldr r12, [r12]
+    ldr r1, =0x023DE000
+ra_l:
+    subs r12, r12, #1
+    bxmi lr
+    ldr r0, [r1, #28]
+    cmp r0, #0
+    ldrne r0, [r1]
+    addne r2, r1, #16
+    ldmne r2, {r2, r3}
+    strne r2, [r0]
+    strne r3, [r0, #4]
+    ldrne r2, [r1, #24]
+    strne r2, [r0, #8]
+    add r1, r1, #32
+    b ra_l
+
+@ ---- arm9 code patches, applied here (only in the field, so arm9 is fully decompressed) and only
+@ while the word is still the original. Each write cleans the D-cache line and invalidates the
+@ I-cache line (melonDS / hardware ARM9 caches): Platinum lesson 6.
+@ 0x020051A0 Thumb "blx OS_WaitIrq" (E9FCF07F) -> "blx loopend"
+@ 0x0204F638 ARM "ldr r3, [r0, #8]" (E5903008) -> "b set_hook"
+patch:
+    push {r4, lr}
+    ldr r4, =0x020051A0
+    ldr r0, [r4]
+    ldr r1, =0xE9FCF07F
+    cmp r0, r1
+    bne patch2
+    ldr r0, =loopend
+    sub r0, r0, r4
+    sub r0, r0, #4
+    mov r1, r0, lsr #12
+    ldr r2, =0x7FF
+    and r1, r1, r2
+    orr r1, r1, #0xF000
+    mov r0, r0, lsr #1
+    and r0, r0, r2
+    orr r0, r0, #0xE800
+    orr r1, r1, r0, lsl #16
+    str r1, [r4]
+    bl flush
+patch2:
+    ldr r4, =0x0204F638
+    ldr r0, [r4]
+    ldr r1, =0xE5903008
+    cmp r0, r1
+    popne {r4, pc}
+    ldr r0, =set_hook
+    sub r0, r0, r4
+    sub r0, r0, #8
+    mov r0, r0, asr #2
+    bic r0, r0, #0xFF000000
+    orr r0, r0, #0xEA000000
+    str r0, [r4]
+    bl flush
+    pop {r4, pc}
+
+@ r4 = patched address: clean D line, drain write buffer, invalidate I line
+flush:
+    mov r0, #0
+    mcr p15, 0, r4, c7, c10, 1
+    mcr p15, 0, r0, c7, c10, 4
+    mcr p15, 0, r4, c7, c5, 1
+    bx lr
     .ltorg

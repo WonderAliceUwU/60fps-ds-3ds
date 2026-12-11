@@ -68,3 +68,6 @@ The git repo must stay small (codes, notes, tests, scripts; well under a few MB 
 - Don't overwrite the user's states or recordings without asking.
 - ROMs live on the Retroid (`retroid.py roms`) and are copied to `roms/`. They are never uploaded anywhere.
 - 3DS (e.g. Project Mirai DX) is a different flow: see `docs/3DS.md`.
+- **Who writes this address?** Use a watchpoint, never a NOP bisection first: DS `Emu.on_write`
+  (`tools/ds.py`), 3DS `Emu3DS(rom, debug=True).watch(addr, size, frames)` (`docs/3DS.md`,
+  "Memory watchpoints"): seconds instead of a 30-minute bisect.

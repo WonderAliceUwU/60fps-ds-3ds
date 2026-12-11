@@ -35,6 +35,8 @@ from typing import Dict, Iterable, Optional, Union
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "out", "azahar")
 CORE = os.path.join(OUT, "azahar_libretro.dylib")
+# Same release (2127.1) built from source with the emu3ds watchpoint API (docs/3DS.md).
+CORE_DEBUG = os.path.join(OUT, "azahar_debug_libretro.dylib")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 ENV_CB = C.CFUNCTYPE(C.c_bool, C.c_uint, C.c_void_p)
@@ -95,26 +97,35 @@ def parse_keys(spec: Union[str, Iterable[str], None]):
 class Emu3DS:
     _alive = False
 
-    def __init__(self, rom: str, options: Optional[Dict[str, str]] = None, quiet: bool = True):
+    def __init__(self, rom: str, options: Optional[Dict[str, str]] = None, quiet: bool = True,
+                 savedir: Optional[str] = None, debug: bool = False):
+        """savedir: the core's save directory (its Azahar user dir is <savedir>/Azahar: nand, sdmc,
+        cheats, load/mods). Default out/azahar/save. Use a separate one to test mods without
+        affecting other bench runs; its azahar.log / stderr.log go next to it.
+        debug: load CORE_DEBUG (needed for watch()). Its savestates are compatible with CORE's."""
         if Emu3DS._alive:
             raise RuntimeError("one Emu3DS per process (libretro cores are singletons)")
-        if not os.path.exists(CORE):
-            raise FileNotFoundError(f"{CORE} missing: see docs/3DS.md (Azahar libretro core)")
+        self.core = CORE_DEBUG if debug else CORE
+        if not os.path.exists(self.core):
+            raise FileNotFoundError(f"{self.core} missing: see docs/3DS.md (Azahar libretro core)")
         self.rom = os.path.abspath(rom)
         self.opts = dict(OPTIONS, **(options or {}))
         self._b = {k: C.create_string_buffer(v.encode()) for k, v in self.opts.items()}
         self.sysdir = C.create_string_buffer(os.path.join(OUT, "system").encode())
-        self.savedir = C.create_string_buffer(os.path.join(OUT, "save").encode())
+        save = os.path.abspath(savedir) if savedir else os.path.join(OUT, "save")
+        logs = os.path.dirname(save) if savedir else OUT
+        self.savedir = C.create_string_buffer(save.encode())
         os.makedirs(os.path.join(OUT, "system"), exist_ok=True)
-        os.makedirs(os.path.join(OUT, "save"), exist_ok=True)
+        os.makedirs(save, exist_ok=True)
         self.quiet = quiet
-        self._log = open(os.path.join(OUT, "azahar.log"), "w", buffering=1)
+        self._logpath = os.path.join(logs, "azahar.log")
+        self._log = open(self._logpath, "w", buffering=1)
         if not os.environ.get("EMU3DS_VERBOSE"):
             # dynarmic prints "Unhandled EXC_BAD_ACCESS" on C stderr for every fault swguard
             # absorbs: send C stderr to a file, keep Python's sys.stderr on the terminal.
             sys.stderr.flush()
             keep = os.dup(2)
-            err = os.open(os.path.join(OUT, "stderr.log"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+            err = os.open(os.path.join(logs, "stderr.log"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
             os.dup2(err, 2)
             os.close(err)
             sys.stderr = os.fdopen(keep, "w", buffering=1)
@@ -125,7 +136,7 @@ class Emu3DS:
         self.fb = None  # (bytes, w, h)
         self._pt = None  # host address of the page table
         self._keep = []
-        self.lib = lib = C.CDLL(CORE)
+        self.lib = lib = C.CDLL(self.core)
         lib.retro_load_game.restype = C.c_bool
         lib.retro_serialize_size.restype = C.c_size_t
         lib.retro_serialize.restype = C.c_bool
@@ -142,7 +153,7 @@ class Emu3DS:
         lib.retro_set_audio_sample_batch(cbs[3])
         lib.retro_set_input_poll(cbs[4])
         lib.retro_set_input_state(cbs[5])
-        self._guard = _install_guard(lib)
+        self._guard = _install_guard(lib, self.core)
         lib.retro_init()
         self._gi = _GameInfo(self.rom.encode(), None, 0, None)
         if not lib.retro_load_game(C.byref(self._gi)):
@@ -313,6 +324,60 @@ class Emu3DS:
             vaddr += k
             i += k
 
+    # ---------- watchpoints (debug core only) ----------
+    def watch_add(self, addr: int, size: int = 4, reads: bool = False):
+        """Start recording accesses to [addr, addr+size) (writes; reads too if asked). Uses
+        Azahar's own watchpoint pages: the game runs normally, only slower on watched pages."""
+        lib = self._debug_lib()
+        if not lib.emu3ds_watch_add(addr, size, int(reads)):
+            raise RuntimeError("emu3ds_watch_add failed (no current process?)")
+
+    def watch_clear(self):
+        self._debug_lib().emu3ds_watch_clear()
+
+    def watch_hits(self):
+        """-> [(kind "W"/"R", size, value, vaddr, pc, lr)] recorded since the last call."""
+        lib = self._debug_lib()
+        out = []
+        buf = (C.c_uint32 * (6 * 4096))()
+        while True:
+            n = lib.emu3ds_watch_hits(buf, 4096)
+            for i in range(n):
+                va, size, val, pc, lr, w = buf[6 * i:6 * i + 6]
+                out.append(("W" if w else "R", size, val, va, pc, lr))
+            if n < 4096:
+                return out
+
+    def watch(self, addr: int, size: int = 4, frames: int = 1, keys=None, reads: bool = False,
+              each=None):
+        """Who writes (or reads) [addr, addr+size) during the next `frames` VBlanks.
+        -> [(kind, size, value, vaddr, pc, lr)]. pc: with the JIT it is the last PC dynarmic
+        synced (usually the start of the basic block, the access is at or after it); lr is the
+        caller. For the exact instruction use Emu3DS(..., debug=True,
+        options={"citra_use_cpu_jit": "disabled"}) (interpreter, slower)."""
+        self.watch_add(addr, size, reads)
+        try:
+            for _ in range(frames):
+                self.step(keys)
+                if each:
+                    each(self)
+        finally:
+            hits = self.watch_hits()
+            self.watch_clear()
+        return hits
+
+    def _debug_lib(self):
+        lib = self.lib
+        if not hasattr(lib, "emu3ds_watch_add"):
+            raise RuntimeError("watchpoints need the debug core: Emu3DS(rom, debug=True)")
+        if not getattr(self, "_dbg_types", False):
+            lib.emu3ds_watch_add.argtypes = [C.c_uint32, C.c_uint32, C.c_int]
+            lib.emu3ds_watch_add.restype = C.c_int
+            lib.emu3ds_watch_hits.argtypes = [C.POINTER(C.c_uint32), C.c_size_t]
+            lib.emu3ds_watch_hits.restype = C.c_size_t
+            self._dbg_types = True
+        return lib
+
     def read(self, vaddr: int, typ: str = "u32"):
         fmt = TYPES[typ]
         return struct.unpack(fmt, self.read_bytes(vaddr, struct.calcsize(fmt)))[0]
@@ -387,7 +452,7 @@ def _code_page(rom: str) -> bytes:
     return open(cache, "rb").read()
 
 
-def _install_guard(lib) -> None:
+def _install_guard(lib, core: str = CORE) -> None:
     """Install games3ds/tools/swguard.c (built into out/azahar/swguard.dylib on first use): a
     SIGSEGV handler that turns faulting texture reads in the core's software renderer into zeros.
 
@@ -411,7 +476,7 @@ def _install_guard(lib) -> None:
     libc = C.CDLL(None)
     libc.dladdr.argtypes = [C.c_void_p, C.POINTER(_DlInfo)]
     libc.dladdr(C.cast(lib.retro_run, C.c_void_p), C.byref(info))
-    lo, size = _text_section(CORE)
+    lo, size = _text_section(core)
     if g.swguard_install(info.fbase + lo, info.fbase + lo + size) != 0:
         raise RuntimeError("swguard_install failed")
     return g
@@ -449,6 +514,7 @@ def _safe_read(addr: int, n: int) -> Optional[bytes]:
 
 def _find_page_table(rom: str) -> int:
     page = _code_page(rom)
+    found = []
     for h in list(_scan(page, 0x1000)):
         second = _safe_read(h + 0x1000, 0x1000)
         for slot in list(_scan(struct.pack("<Q", h), 8)):
@@ -460,5 +526,18 @@ def _find_page_table(rom: str) -> int:
             # nothing mapped at guest page 0, and the next slot maps the next code page
             if struct.unpack_from("<Q", head)[0] == 0 and first == h and \
                     second is not None and _safe_read(nxt, 0x1000) == second:
-                return pt
-    raise RuntimeError("page table not found (is the game booted?)")
+                found.append(pt)
+    if not found:
+        raise RuntimeError("page table not found (is the game booted?)")
+    # After load_state the boot-time table can still be in memory (same code pages, but no CROs
+    # and little heap): take the candidate with the most mapped pages.
+    return max(found, key=_mapped_pages)
+
+
+def _mapped_pages(pt: int) -> int:
+    import array
+    raw = _safe_read(pt, 8 << 20)
+    if raw is None:
+        return -1
+    a = array.array("Q", raw)
+    return len(a) - a.count(0)

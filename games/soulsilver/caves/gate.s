@@ -6,27 +6,31 @@
 @ Patch: also skip if the top application is the field system (template.main 0x0203DEBD),
 @ FieldSystem.runningFieldMap (+0x6C) is set (0 in battle and child apps: bag, party, Pokedex...)
 @ and no field task (+0x10) runs: scripts, dialogue, cutscenes, warps and the battle transition keep
-@ their original 30 Hz timing. Writes the decision to FLAG (1 = this step runs at 60) for the
-@ rescale caves. Uses r0-r3 (free here).
+@ their original 30 Hz timing, unless the optional extra enables them (battlegate.s, r1 = 2 for a field
+@ task step on the field map, 3 for a free one). Writes the decision to FLAG (1 = this step runs at 60)
+@ for the rescale caves. Uses r0-r3, r12 (free here).
 gate:
-    mov   r0, #0
-    ldr   r1, litApp
-    ldr   r1, [r1, #0xC]        @ sApplication current ApplicationManager
-    cmp   r1, #0
-    beq   1f
-    ldr   r2, [r1, #4]          @ template.main
-    ldr   r3, litMain
-    cmp   r2, r3
-    bne   1f
-    ldr   r1, [r1, #0x1C]       @ FieldSystem
-    ldr   r2, [r1, #0x10]       @ field task (script, event, warp, menu app): stay at 30
+    mov   r0, #0                @ r0 = 1: free overworld step (60)
+    mov   r1, #0                @ r1 = 2: field task step on the field map (event), 3: free (battlegate.s)
+    ldr   r2, litApp
+    ldr   r2, [r2, #0xC]        @ sApplication current ApplicationManager
     cmp   r2, #0
-    ldreq r0, [r1, #0x6C]       @ runningFieldMap
-    cmp   r0, #0
-    movne r0, #1
-1:  b     0x023DF330            @ battle check (caves/battlegate.s), then the CPU load check
+    beq   1f
+    ldr   r3, [r2, #4]          @ template.main
+    ldr   r12, litMain
+    cmp   r3, r12
+    bne   1f
+    ldr   r2, [r2, #0x1C]       @ FieldSystem
+    ldr   r3, [r2, #0x6C]       @ runningFieldMap
+    cmp   r3, #0
+    beq   1f
+    ldr   r3, [r2, #0x10]       @ field task (script, event, warp, menu app)
+    cmp   r3, #0
+    moveq r0, #1
+    moveq r1, #3
+    movne r1, #2
+1:  b     0x023DF330            @ battle and event check (caves/battlegate.s), then the CPU load check
                                 @ (caves/load.s): may force 30, writes FLAG, then
                                 @ overlay 1 patches (caves/overlay.s), returns cmp r0,#0 + bx lr
 litApp:  .word 0x02111860
 litMain: .word 0x0203DEBD
-litFlag: .word 0x023DF0F0

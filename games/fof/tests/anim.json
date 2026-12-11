@@ -1,14 +1,33 @@
 {
-  "description": "walk right: the player's animation frame (anim object 0x023CD5E4, fx32) advances at the same rate per game time",
-  "state": "states/1.dst",
-  "frames": 90,
-  "inputs": [[2, 20, "RIGHT"]],
-  "watch": {"frame": ["023CD5E4", "s32"], "x": ["021A1D44", "s32"]},
-  "relative": ["x"],
-  "count": {"actors": "020C313C"},
-  "counter": "02134294",
-  "axis": "steps",
-  "inputs_in_steps": true,
-  "factor": 3,
-  "every": 2
+ "description": "walk right: the player's animation frame (anim object 0x023CD5E4, fx32) advances at the same rate per game time. Ends before the walk cycle wraps: the patch is one step ahead (no input latency) and a wrap would read as a 100 % error.",
+ "state": "states/1.dst",
+ "frames": 60,
+ "inputs": [
+  [
+   2,
+   20,
+   "RIGHT"
+  ]
+ ],
+ "watch": {
+  "frame": [
+   "023CD5E4",
+   "s32"
+  ],
+  "x": [
+   "021A1D44",
+   "s32"
+  ]
+ },
+ "relative": [
+  "x"
+ ],
+ "count": {
+  "actors": "020C313C"
+ },
+ "counter": "02134294",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "factor": 3,
+ "every": 2
 }
