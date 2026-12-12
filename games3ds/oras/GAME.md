@@ -541,6 +541,9 @@ User data on the Retroid:
   Full analysis, v1.4<->v1.0 address shifts and hook-by-hook notes: `notes/community_patch.md`.
   Verified: its source CRCs match the real v1.4 update (code.bin `b0ab0bfe` and all 16 CROs).
   The player now plays v1.4 with this patch on the Retroid; our v1.0 patch stays in the repo.
+  Play report (2026-12-12): better intro and Poke Ball throw than ours, but a battle ended abruptly
+  after a move, sparkles and slow walk not fixed, walking slightly fast (`notes/community_patch.md`).
+  Candidates to port to v1.0: the intro (DllSangoIntro) and the throw/send-out timing.
 
 ## Memory map (v1.0)
 | Address | What |

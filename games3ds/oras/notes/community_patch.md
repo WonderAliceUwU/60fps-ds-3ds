@@ -76,6 +76,18 @@ their FTIME at 0x76C808 vs ours 0x76C760, JUMP area 0x774C68 vs 0x774BCC).
 - Our caves are all in executable text (theirs partly in rodata; fine on Azahar only).
 - Hardware-agnostic cheat variant (Gateway) exists for ours.
 
+## Play report on the Retroid (2026-12-12, v1.4 + Release 1)
+- Battles: after a move the battle **ended abruptly, too early** (likely their battle logic stepping
+  every other VBlank with exceptions, see DllBattle 0x7CADC8.. and the sound-playing checks).
+- Littleroot sparkles (our STEP case) **not fixed**; **slow walk not handled**; normal walking feels
+  **slightly fast**.
+- Better than ours: the **opening intro** (DllSangoIntro) and the **Poke Ball throw / send-out
+  animations** look right.
+- Porting their hooks is not 1:1: all 16 patched CROs differ between v1.0 and v1.4 (CRC), so each
+  site has to be found by pattern in the v1.0 module (intro: the `[obj+0x2D8]` counter halved with
+  `asr #1` at three call sites; throw: DllBattle constants around their 0x7775D4..0x777CC8 and the
+  s17 x0.5 cave 0x7CAF84).
+
 ## Verification (2026-12-12)
 - The player's `Pokemon Omega Ruby - 1.4 Update.cia` (version 7280) was NCCH-encrypted (crypto 7.x);
   decrypted with the keys in the Retroid's Azahar `sysdata/aes_keys.txt` (scratch script, standard
