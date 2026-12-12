@@ -19,6 +19,15 @@ User data on the Retroid:
 - Mods: `/sdcard/Azahar/load/mods/000400000011C400/exefs/code.ips` (does not exist yet).
 
 ## Current status
+- **TODO (parked 2026-12-12, next big ORAS task): the best patch on v1.4.** The Retroid now runs
+  v1.4 (update installed) with Schlemmes' community patch (see "Community work"). Plan: (1) port our
+  `patch60.HOOKS` to v1.4 (code.bin shifts in `notes/community_patch.md`; v1.4 code.bin in
+  `out/oras14/code.bin`, decrypted update kept locally; CROs found by pattern, they all differ);
+  (2) then merge with Schlemmes' approach using what we know: keep their intro, Poke Ball throw,
+  cut-aware curve interpolation and extra scenes, and fix their issues with our hooks (battle ends
+  early, sparkles, slow walk, walking slightly fast). Bench: `out/oras14/bench/save` boots v1.4 +
+  mod (Emu3DS needs the v1.4 first code page, see community_patch.md). Do not publish their files;
+  credit them if any of their code ideas are used.
 - **2026-12-11: delivered as an Azahar mod, not as the long cheat.** `notes/build_mod.py` turns
   `patch60.HOOKS` into `out/oras/mod/000400000011C400/` = `exefs/code.ips` (caves + code.bin hooks)
   + `romfs/DllField.cro` and `romfs/DllBattle.cro` (CRO hooks; LayeredFS; Azahar does not check the
