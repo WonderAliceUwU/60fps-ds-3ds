@@ -3,5 +3,7 @@
   "gameid": "00040000000BB800",
   "status": "wip",
   "completion": 30,
-  "summary": "Work in progress: the whole game (overworld, matches, special-move cutscenes) at 60 fps."
+  "summary": "Work in progress: IE1 and IE2 overworld and IE1 special-move cutscenes at a real 60 fps; IE1 matches experimental; menus and IE3 still at 30.",
+  "cheats": "games3ds/ie123/release/README.md",
+  "cheats_label": "Azahar mod (patches)"
 }
