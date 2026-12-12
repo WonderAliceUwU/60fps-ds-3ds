@@ -9,5 +9,12 @@ for f in $(git diff --cached --name-only --diff-filter=AM); do
   esac
   s=$(wc -c < "$f")
   if [ "$s" -gt "$limit" ]; then echo "pre-commit: $f is $s bytes (> 1 MB)"; bad=1; fi
+  # Public repo: no personal paths, backups, e-mail or agent wording
+  # (agent instructions, CLAUDE.md and .claude/, may say "the user"; nothing may hold personal paths)
+  pat='/Users/[a-z]|~/Documents|ds-60fps-backups|Library/Application Support|@gmail\.com'
+  case "$f" in CLAUDE.md|.claude/*) ;; *) pat="$pat|\\bthe user\\b";; esac
+  if [ "$f" != tools/hooks/pre-commit ] && grep -n -I -i -E "$pat" "$f" >/dev/null 2>&1; then
+    echo "pre-commit: $f has personal data (path, e-mail or 'the user'):"; grep -n -I -i -E "$pat" "$f" | head -3; bad=1
+  fi
 done
-[ $bad -eq 0 ] || { echo "Commit refused. See CLAUDE.md, 'Disk size'."; exit 1; }
+[ $bad -eq 0 ] || { echo "Commit refused. See CLAUDE.md, 'Disk size' and 'Public repo'."; exit 1; }

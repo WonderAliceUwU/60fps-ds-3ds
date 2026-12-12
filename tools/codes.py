@@ -416,6 +416,10 @@ def export() -> None:
         if g.get("status") in STATUS:
             rows.append((g["name"], None, g))
             print(f"{os.path.basename(os.path.dirname(gj))}: 3DS row")
+        # Other people's patches for the same game (credited, linked, never copied here):
+        # "community": [{"name", "gameid", "by", "url", "label", optional "completion"}]
+        for c in g.get("community", []):
+            rows.append((c["name"], "community", c))
 
     def completion(g):
         c = g.get("completion")
@@ -424,6 +428,10 @@ def export() -> None:
     table = [TABLE_START, "| Game | System | Status | Completion | Game ID | Cheat |",
              "|---|---|---|---|---|---|"]
     for title, base, g in sorted(rows, key=lambda r: r[0].lower()):
+        if base == "community":
+            table.append(f"| {title} | 3DS | Community patch by {g['by']} | {completion(g)} | "
+                         f"`{g['gameid']}` | [{g['label']}]({g['url']}) |")
+            continue
         if base is None:
             link = (f"[{g.get('cheats_label', 'Azahar cheats')}]({quote(g['cheats'])})" if "cheats" in g
                     else "not public yet")   # e.g. a mod made of patched game files

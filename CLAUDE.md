@@ -54,6 +54,14 @@ The git repo must stay small (codes, notes, tests, scripts; well under a few MB 
   ROMs, savestates, binaries and any file over 1 MB.
 - `tools/clean.py` reports what takes space. When a game's work is finished, run `clean.py all`.
 
+## Public repo (privacy)
+The GitHub repo is public, including this file and `.claude/` (the agent suite is part of the
+project). Never commit personal data: no absolute paths (`/Users/...`, `~/...`; scripts find the repo
+with `os.path.abspath(__file__ + "/../../../..")` or relative paths), no backup folder locations, no
+e-mail. In game notes and public docs write "the player" / "on the Retroid", not "the user" (only
+these agent instructions talk about the user). Commits use the GitHub noreply identity (repo-local
+git config). The pre-commit hook refuses these patterns.
+
 ## Fixed rules
 - `cheats/master.xml` is the master file with ALL of the user's cheats (Pokémon, etc.). melonDS wipes
   previous imports, so the full file is always delivered. Only touch it through `codes.py xml`.

@@ -14,6 +14,7 @@ One file per game in [`cheats/`](cheats/): open it, copy the code (or import the
 | Inazuma Eleven 1-2-3 | 3DS | Work in progress | 30% | `00040000000BB800` | not public yet |
 | Pokemon Black (USA, Europe) | DS | Work in progress | 55% | `IRBO 106820A5` | [code](cheats/Pokemon%20Black%20%28USA%2C%20Europe%29.md) · [melonDS .xml](cheats/Pokemon%20Black%20%28USA%2C%20Europe%29.xml) |
 | Pokemon Omega Ruby (v1.0) | 3DS | Work in progress | 60% | `000400000011C400` | [Azahar mod + cheat](games3ds/oras/release/README.md) |
+| Pokemon Omega Ruby (v1.4) | 3DS | Community patch by Schlemmes | — | `000400000011C400` | [True 60 FPS patch (Azahar mod, needs the v1.4 update)](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/) |
 | Pokemon Platinum (USA) | DS | Work in progress | 85% | `CPUE D074D1B3` | [code](cheats/Pokemon%20Platinum%20%28USA%29.md) · [melonDS .xml](cheats/Pokemon%20Platinum%20%28USA%29.xml) |
 | Pokemon SoulSilver (USA) | DS | Work in progress | 65% | `IPGE 2D5118CA` | [code](cheats/Pokemon%20SoulSilver%20%28USA%29.md) · [melonDS .xml](cheats/Pokemon%20SoulSilver%20%28USA%29.xml) |
 | Spider-Man - Web of Shadows (USA) | DS | Work in progress | 90% | `CS5E 87DEB62E` | [code](cheats/Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.md) · [melonDS .xml](cheats/Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.xml) |

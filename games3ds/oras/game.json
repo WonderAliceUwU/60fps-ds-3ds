@@ -9,5 +9,14 @@
   "known_issues": [
     "Surfing not checked yet",
     "Heavy scenes may drop below 60 on weak devices (the game then runs slower, never faster)"
+  ],
+  "community": [
+    {
+      "name": "Pokemon Omega Ruby (v1.4)",
+      "gameid": "000400000011C400",
+      "by": "Schlemmes",
+      "label": "True 60 FPS patch (Azahar mod, needs the v1.4 update)",
+      "url": "https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/"
+    }
   ]
 }

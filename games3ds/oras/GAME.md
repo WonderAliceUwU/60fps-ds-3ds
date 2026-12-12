@@ -535,6 +535,12 @@ User data on the Retroid:
   AS v1.4 / X v1.5 only; Luma plugin loader (Azahar supports 3GX plugins on some builds).
 - No community patch found that gives 60 fps at normal game speed in the overworld or in battles.
   Engine note (Zetta_D): menus (party, bag) already run at 60; field and battle request 30.
+- **Update 2026-12-12: Schlemmes' "OR 1.4 True 60 FPS Patch" (Release 1)**, a real 60 fps fix for
+  **Omega Ruby v1.4** only (Azahar mod: `exefs/code.bps` + 15 `romfs_ext/*.cro.bps`), announced on
+  reddit r/PokemonROMhacks (link in `game.json` "community", shown in the README table with credit).
+  Full analysis, v1.4<->v1.0 address shifts and hook-by-hook notes: `notes/community_patch.md`.
+  Verified: its source CRCs match the real v1.4 update (code.bin `b0ab0bfe` and all 16 CROs).
+  The player now plays v1.4 with this patch on the Retroid; our v1.0 patch stays in the repo.
 
 ## Memory map (v1.0)
 | Address | What |
@@ -609,6 +615,25 @@ User data on the Retroid:
 | 0x005C3280 / 0x005DC790 | typeinfo / vtable of `nw::anim::AnimFrameController` (RTTI present: NW4C `nw::gfx`, `nw::lyt`, `nw::anim`, `nw::snd`) |
 
 ## Lessons
+- Better approaches seen in Schlemmes' v1.4 patch (`notes/community_patch.md`), to port if we
+  continue v1.0: (1) **cut-aware curve interpolation** in proj::motion SetFrame (v1.0 0x54EA14 /
+  0x54EDCC) and the float-curve samplers: at a fractional frame sample n-1..n+2, snap to the integer
+  frame when f(n+1)-f(n) is a jump compared with the neighbour slopes, else interpolate; replaces
+  our even-VBlank cadence (STEP sparkles, CAM cuts) with smooth 60 everywhere. (2) Print text half
+  per update instead of skipping odd VBlanks (PRINT). (3) Interpolate the HP/EXP gauge drain instead
+  of skipping (GAUGE). (4) Double SeqSys timelines (length and every command frame) instead of 0
+  steps on odd VBlanks (SEQ). (5) Key-repeat timers x2 in gfl::ui (~0x370AC0, ~0x371274).
+  (6) Cover the other CROs: DllSequence (event cutscenes), intro, credits, Hall of Fame,
+  evolution, Soaring, fishing, Waterfall, Pokedex, save, title.
+- Their mode switch is the same as ours (store "scene wanted 30" in a spare global, keep the engine
+  at 60), but always-60 with no R fallback. Caves can also go in rodata page padding on Azahar (no
+  NX), never on hardware.
+- Azahar mods for a title with an update: the update's RomFS is a separate container and LayeredFS
+  patches it too; `romfs_ext/*.bps` errors "Unexpected source hash" in the log for the BASE RomFS are
+  harmless. The ExeFS patch applies to the update's code.bin.
+- An encrypted update CIA (NCCH crypto 7.x, slot 0x25) decrypts with the keys in Azahar's
+  `sysdata/aes_keys.txt` on the Retroid (AES-CTR, standard key scrambler); Azahar installs titles as
+  `sdmc/Nintendo 3DS/0../0../title/<tid hi>/<tid lo>/content/00000000.tmd + <content id>.app`.
 - A per-update counter that ends early under the patch is often a symptom: check whether the object
   is closed by another system (e.g. the battle idle controller closes when the move sequence starts).
 - Integer per-update work (counters, waits, seq frames) is halved with the `ODD` helper (run it on
