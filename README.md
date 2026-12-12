@@ -1,8 +1,11 @@
 # DS and 3DS games at 60 fps
 
-Cheat codes that make Nintendo DS and 3DS games run at 60 fps instead of 30, keeping the original
-game speed. Action Replay codes for melonDS (DS) and Gateway codes for Azahar (3DS), tested on a
-Retroid Pocket Duo.
+A casual hobby project: getting Claude (Claude Code, with a small suite of agents and tools in this
+repo) to automate making 60 fps patches for Nintendo DS and 3DS games. It disassembles the game,
+finds what is tied to the frame rate, writes the patch and measures it in an emulator. The results
+are cheat codes and mods that make games run at 60 fps instead of 30 at the original game speed:
+Action Replay codes for melonDS (DS), and Gateway codes or Azahar mods (3DS), played on a Retroid
+Pocket Duo.
 
 ## Cheats
 
@@ -13,8 +16,7 @@ One file per game in [`cheats/`](cheats/): open it, copy the code (or import the
 |---|---|---|---|---|---|
 | Inazuma Eleven 1-2-3 | 3DS | Work in progress | 30% | `00040000000BB800` | not public yet |
 | Pokemon Black (USA, Europe) | DS | Work in progress | 55% | `IRBO 106820A5` | [code](cheats/Pokemon%20Black%20%28USA%2C%20Europe%29.md) · [melonDS .xml](cheats/Pokemon%20Black%20%28USA%2C%20Europe%29.xml) |
-| Pokemon Omega Ruby (v1.0) | 3DS | Work in progress | 60% | `000400000011C400` | [Azahar mod + cheat](games3ds/oras/release/README.md) |
-| Pokemon Omega Ruby (v1.4) | 3DS | Community patch by Schlemmes | — | `000400000011C400` | [True 60 FPS patch (Azahar mod, needs the v1.4 update)](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/) |
+| Pokemon Omega Ruby (v1.0) | 3DS | Work in progress<br>**Note:** Schlemmes' [Omega Ruby 1.4 True 60 FPS Patch](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/) (needs the v1.4 update) covers more of the game and may be the better option | 60% | `000400000011C400` | [Azahar mod + cheat](games3ds/oras/release/README.md) |
 | Pokemon Platinum (USA) | DS | Work in progress | 85% | `CPUE D074D1B3` | [code](cheats/Pokemon%20Platinum%20%28USA%29.md) · [melonDS .xml](cheats/Pokemon%20Platinum%20%28USA%29.xml) |
 | Pokemon SoulSilver (USA) | DS | Work in progress | 65% | `IPGE 2D5118CA` | [code](cheats/Pokemon%20SoulSilver%20%28USA%29.md) · [melonDS .xml](cheats/Pokemon%20SoulSilver%20%28USA%29.xml) |
 | Spider-Man - Web of Shadows (USA) | DS | Work in progress | 90% | `CS5E 87DEB62E` | [code](cheats/Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.md) · [melonDS .xml](cheats/Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.xml) |
@@ -27,6 +29,7 @@ One file per game in [`cheats/`](cheats/): open it, copy the code (or import the
 
 ## How it is made
 
-This repository is also the workshop used to find the codes: see [`docs/METHOD.md`](docs/METHOD.md)
-and the worked example in [`games/wos/`](games/wos/). The per-game files in `cheats/` are the ones
+This repository is also the workshop Claude works in: [`CLAUDE.md`](CLAUDE.md) and
+[`.claude/agents/`](.claude/agents/) describe the workflow, the method is in [`docs/METHOD.md`](docs/METHOD.md) and a worked
+example in [`games/wos/`](games/wos/). The per-game files in `cheats/` are the ones
 to use.

@@ -537,7 +537,7 @@ User data on the Retroid:
   Engine note (Zetta_D): menus (party, bag) already run at 60; field and battle request 30.
 - **Update 2026-12-12: Schlemmes' "OR 1.4 True 60 FPS Patch" (Release 1)**, a real 60 fps fix for
   **Omega Ruby v1.4** only (Azahar mod: `exefs/code.bps` + 15 `romfs_ext/*.cro.bps`), announced on
-  reddit r/PokemonROMhacks (link in `game.json` "community", shown in the README table with credit).
+  reddit r/PokemonROMhacks (link in `game.json` "status_note", shown in the README status cell as possibly the better option).
   Full analysis, v1.4<->v1.0 address shifts and hook-by-hook notes: `notes/community_patch.md`.
   Verified: its source CRCs match the real v1.4 update (code.bin `b0ab0bfe` and all 16 CROs).
   The player now plays v1.4 with this patch on the Retroid; our v1.0 patch stays in the repo.
