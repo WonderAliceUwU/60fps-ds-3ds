@@ -410,12 +410,14 @@ def export() -> None:
             print(f"removed stale {os.path.relpath(path, ROOT)}")
 
     # 3DS games (games3ds/<g>/game.json: "cheats" = path the README links to, optional
-    # "cheats_label" = its link text, default "Azahar cheats")
+    # "cheats_label" = its link text, default "Azahar cheats"; optional "rows" = list of overrides,
+    # one README row each, for a cartridge that holds several games, e.g. Inazuma Eleven 1-2-3)
     for gj in sorted(glob.glob(os.path.join(ROOT, "games3ds", "*", "game.json"))):
         g = json.load(open(gj, encoding="utf-8"))
-        if g.get("status") in STATUS:
-            rows.append((g["name"], None, g))
-            print(f"{os.path.basename(os.path.dirname(gj))}: 3DS row")
+        for r in ([{**g, **o} for o in g["rows"]] if "rows" in g else [g]):
+            if r.get("status") in STATUS:
+                rows.append((r["name"], None, r))
+                print(f"{os.path.basename(os.path.dirname(gj))}: 3DS row {r['name']}")
 
     def completion(g):
         c = g.get("completion")

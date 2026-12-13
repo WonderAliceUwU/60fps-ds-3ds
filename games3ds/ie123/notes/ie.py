@@ -14,7 +14,9 @@ def make_emu(state=None, new3ds=True, debug=False):
     opts = dict(OPTIONS)
     if new3ds:
         opts["citra_is_new_3ds"] = "New 3DS"
-    emu = Emu3DS(ROM, options=opts, savedir=os.path.join(OUT, "save"), debug=debug)
+    # IE_SAVEDIR=<dir under out/ie123> picks another bench save copy (e.g. save_ie2_1212, IE2 with encounters)
+    save = os.path.join(OUT, os.environ.get("IE_SAVEDIR", "save"))
+    emu = Emu3DS(ROM, options=opts, savedir=save, debug=debug)
     emu.run(1)
     if state:
         emu.load_state(state)

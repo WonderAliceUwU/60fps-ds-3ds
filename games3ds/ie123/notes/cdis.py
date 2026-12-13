@@ -7,6 +7,9 @@ BASE = 0x100000
 # ina_main1.cro as loaded in out/ie123/auto/00300.st (relocated), dumped to out/ie123/ina_main1.mem
 _M1 = os.path.join(ROOT, "out", "ie123", "ina_main1.mem")
 M1, M1BASE = (open(_M1, "rb").read() if os.path.exists(_M1) else b""), 0xA89000
+if os.environ.get("CRO") == "2":   # IE2: ina_main2 as loaded (dumped from out/ie123/ie2_ko.st) at 0x9EC000
+    _M1 = os.path.join(ROOT, "out", "ie123", "ina_main2.mem")
+    M1, M1BASE = open(_M1, "rb").read(), 0x9EC000
 
 
 def _src(a):

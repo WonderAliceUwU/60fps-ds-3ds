@@ -40,7 +40,7 @@ FIELD_ORIG = 0xC3A00002
 
 def field_cave():
     """Address of patch60's FIELD cave in code.bin (from the IE1 hook word)."""
-    _, hooks = P.layout()
+    _, hooks, _ = P.layout()
     a, _, w = hooks["FIELD"]
     off = w & 0xFFFFFF
     off -= (off & 0x800000) << 1

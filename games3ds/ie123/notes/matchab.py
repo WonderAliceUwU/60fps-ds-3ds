@@ -40,9 +40,16 @@ def inputs(ev, f):
 def child(st, n, script, patched):
     from ie import make_emu
     e = make_emu(st)
+    ie2 = os.environ.get("IE_GAME") == "2"    # IE2 (ina_main2): IE_GAME=2 IE_SAVEDIR=save_ie2_1212
     if patched:
-        from patch60 import apply; apply(e)
+        if ie2:
+            from ie2_match import apply
+        else:
+            from patch60 import apply
+        apply(e)
     ev = parse(script)
+    if ie2:
+        return child2(e, n, ev)
     t = e.read(MGR + 0xB40)
     ps = [e.read(t + 8 + 4 * i) for i in range(22)]
     rows = []
@@ -54,10 +61,40 @@ def child(st, n, script, patched):
         row += [e.read(0x863AD60 + o, "s32") for o in (0, 4, 8)]
         for p in ps:
             row += [e.read(p + 0xC0, "s32"), e.read(p + 0xC4, "s32"), e.read(p + 0xF8, "s32"), e.read(p + 0xFC, "u16")]
+        for x in filter(None, os.environ.get("EXTRA", "").split(",")):   # EXTRA=addr[:s16|u16|s32],...
+            ad, _, ty = x.partition(":")
+            row.append(e.read(int(ad, 0), ty or "s32"))
         if patched:   # camera / ring may show a midpoint right after a 60 fps update: compare true values
             from patch60 import SAVE, S_CAM
             if e.read(SAVE):
                 row[3], row[4] = e.read(SAVE + S_CAM), e.read(SAVE + S_CAM + 4)
+        rows.append(row)
+    print(json.dumps(rows))
+
+
+def child2(e, n, ev):
+    """IE2: same columns. Clock 0x8593A88, think counter mgr+0xB94, ring index mgr+0xC5C (unverified), no camera,
+    ball not found yet (by = [[mgr+0xB7C]+0x44], unverified), players from [mgr+0xB80]: x/y [[p+0xE8]+0/+4]
+    ([p+0xE8] = 0x20-byte entries, +0xC anim timer, +0x10 anim frame shown as "st"), no speed column. Empty slots (mini-matches) read 0."""
+    M2 = 0x0857FAF8
+    t = e.read(M2 + 0xB80)
+    ps = [e.read(t + 8 + 4 * i) for i in range(22)]
+    rows = []
+    for f in range(1, n + 1):
+        keys, touch = inputs(ev, f)
+        e.touch = touch
+        e.step(keys)
+        bc = e.read(M2 + 0xB7C)
+        row = [e.read(M2 + 0xB94), e.read(M2 + 0xC5C), e.read(0x8593A88), 0, 0, 0, e.read(bc + 0x44, "s32") if bc else 0, 0]
+        for p in ps:
+            if p:
+                s = e.read(p + 0xE8)
+                row += [e.read(s, "s32"), e.read(s + 4, "s32"), 0, e.read(s + 0x10, "u16")]
+            else:
+                row += [0, 0, 0, 0]
+        for x in filter(None, os.environ.get("EXTRA", "").split(",")):
+            ad, _, ty = x.partition(":")
+            row.append(e.read(int(ad, 0), ty or "s32"))
         rows.append(row)
     print(json.dumps(rows))
 

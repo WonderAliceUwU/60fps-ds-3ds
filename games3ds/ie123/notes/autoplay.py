@@ -10,7 +10,7 @@ from ie import make_emu, screens, OUT  # noqa: E402
 st, n = sys.argv[1], int(sys.argv[2])
 tx, ty = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (50, 220)
 emu = make_emu(st); emu.run(1)
-d = os.path.join(OUT, "auto"); os.makedirs(d, exist_ok=True)
+d = os.path.join(OUT, os.environ.get("AUTO_DIR", "auto")); os.makedirs(d, exist_ok=True)
 prev = screens(emu)[1]; cb = 0; line = []
 for f in range(1, n + 1):
     emu.touch = (tx, ty) if f % 90 < 6 else None

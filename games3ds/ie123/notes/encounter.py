@@ -8,8 +8,9 @@ sys.path.insert(0, os.path.join(ROOT, "games3ds", "tools"))
 import numpy as np
 from emu3ds import Emu3DS
 OUT = os.path.join(ROOT, "out", "ie123")
-emu = Emu3DS(os.path.join(ROOT, "roms", "Inazuma Eleven 1-2-3.3ds"), savedir=os.path.join(OUT, "save"))
-emu.run(1); emu.load_state(sys.argv[1])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ie import make_emu  # noqa: E402
+emu = make_emu(sys.argv[1], new3ds=os.environ.get("OLD3DS") is None)   # env IE_SAVEDIR picks the save copy
 maxf = int(sys.argv[3]) if len(sys.argv) > 3 else 20000
 random.seed(1)
 shot = os.path.join(OUT, "enc.png")

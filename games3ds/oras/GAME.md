@@ -19,6 +19,9 @@ User data on the Retroid:
 - Mods: `/sdcard/Azahar/load/mods/000400000011C400/exefs/code.ips` (does not exist yet).
 
 ## Current status
+- **Off the README (2026-12-13, user's decision):** `game.json` status is "paused", so `codes.py export`
+  skips the row. The notes and `release/` stay in the repo for the planned combined patch (Schlemmes'
+  v1.4 community patch + this work). Set status back to "wip" to list it again.
 - **TODO (parked 2026-12-12, next big ORAS task): the best patch on v1.4.** The Retroid now runs
   v1.4 (update installed) with Schlemmes' community patch (see "Community work"). Plan: (1) port our
   `patch60.HOOKS` to v1.4 (code.bin shifts in `notes/community_patch.md`; v1.4 code.bin in

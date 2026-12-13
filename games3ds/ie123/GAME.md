@@ -49,7 +49,55 @@ User data on the Retroid:
   (FIELD hook to v0's cave 0x258FCC; no match/cutscene work), so the player can test IE2. Cold boot of
   that mod reached the IE1 field fine; the IE2 field was not reached in the cold boot (menu picked IE1),
   only on the bench. User check pending. Details under "IE2 field".
+  Session 5 (2026-12-11, special-move cutscenes): **IE1 special-move 3D cutscenes at real 60 Hz logic**
+  on top of the field-only build (`IE_MATCH60=0`, the one on the Retroid). No interpolation: the
+  Event3D screen's managers step by the engine delta; the patch only opens the gate while the
+  special move's animation plays, and keeps the match clock at 1 tick per 2 VBlanks. Loading stays
+  at 30 (it advances per main-loop pass). Bench: 60/60 images, picture matching the original within
+  2 VBlanks, clock identical during the 60 part; total length 5-10 VBlanks shorter (of ~380-430)
+  because of exit drift in the event scripts. Live play, field unchanged. Mod built, cold boot passes.
+  The MATCH60 midpoint mode is dropped (black screen at cold boot, POOL). Details under "fifth session".
+  Session 6 (2026-12-11, live play at real 60 Hz, in progress): **cave space inside ina_main1** by packing
+  functions in place (`notes/compact.py`, no POOL); **LIVE60**: the match logic runs every VBlank in live
+  play with the clock, per-player timers and movement (players, ball) rescaled; bench: clock identical,
+  ball path identical for ~85 VBlanks, players' distance per second within 1 % over 4 s. RNG rolls and a
+  few counters still per update (2x). Cold boot reaches a random-encounter match. **LIVE60 tested on
+  device 2026-12-12 (build 00:51): boots and plays well** ("que gusto es jugar así"). Fallback build
+  without LIVE60: `out/ie123/mod_safe`.
+  Details under "sixth session".
+  Session 7 (2026-12-12): **IE1 duels at real 60 Hz** (DUEL, R_B4DD38) and **AI decision rate fixed** (THINK,
+  replaces the 6b R_AABFE4 gate and the [mgr+0xB54] 10 -> 20 word). Bench: duel intro 13 vs 14 VBlanks, prompt
+  at 60/60, special-move path (prompt -> state 5 -> Event3D) within 2 VBlanks; AI thinks identical to the
+  original for the first 240 VBlanks. Cold boot to an encounter mini-match passes. **IE2 matches not started**:
+  no IE2 match state on the bench at first; later the same day bench IE2 match states were made from a new
+  save and the IE2 match engine was mapped (hand-over in "seventh session, part 2"). Not pushed (the parent session
+  pushes), nothing committed. Details under "seventh session".
+  Session 8 (2026-12-13): **IE2 matches at real 60 Hz** (`notes/ie2_match.py`, in the mod): live play, duels and
+  special-move cutscenes, port of LIVE/DUEL/DEC/TICK/TAIL/banners/THINK/DEC_SITES/STEP2/EVENT3D with caves in
+  ina_main2 freed by `compact.py` (CRO 2). Bench (`ie2_duel.st`): clock identical, players walked 10.0 vs 10.4 px
+  in 120 VBlanks, position gap 0.3 px; duel phases within 1 VBlank, prompt at 60; Event3D at 60 and 7 VBlanks
+  shorter (same exit drift as IE1). Cold boot of the built mod to an IE2 encounter: all 1897 ina_main2 words
+  "mod", 1050 match updates at 60 Hz, 60/60 swaps. Not pushed, not committed. Details under "eighth session".
 - **Next steps** (one per session):
+  0. **User test on the Retroid, 2026-12-13** (mod pushed 2026-12-13 09:51: IE1 complete + IE2 matches):
+     - IE2 matches look and play fine (live play, duels, special moves).
+     - **Bug, IE2: the celebration after a duel runs too fast** (probably a per-update counter of the
+       celebration/goal scene left at 60). State: `out/ie123/cst/ie2_celebration_mod60.cst` (Retroid slot 02),
+       just before a celebration. **It was saved with the 60 fps mod active**, so it carries the patched code
+       and patched RAM (FLAG, ACC...). Load it with the patched build, or re-reach the scene from it before
+       comparing with the original.
+     - At 30 (not done yet, recorded for later):
+       IE1 pause menu; IE1 and IE2 dialogs and scenes before a match or duel; IE2 menus other than the pause
+       menu. **The IE2 pause menu already runs at 60** (unlike IE1's), which is a lead for the IE1 pause menu.
+     **After session 8**: the player tries IE2 matches on the Retroid (live play feel, duels, special moves).
+     Open in IE2: ball object not found for the A/B (`matchab.py` IE2 columns have no ball), IE2 clock 0x8593A88
+     stays 0 in the "first goal" mini-match (no clock there, same in the original), walked +4 % vs IE1's ~1 %
+     (not chased), `compact_check.py` not ported to IE2 (the A/B and the cold boot exercise the packed functions).
+     **After session 7**: (a) the player tries duels and the AI feel on the Retroid (build from `build_mod.py`);
+     (b) IE2 matches and duels: states and the first address map are ready ("seventh session, part 2",
+     hand-over table): port LIVE60/DUEL/THINK/R_B4DD38 to ina_main2 in a fresh session; (c) open in IE1:
+     touch drag / command-tap windows, goal-replay length (see 6b), duel result latency (2 updates after the
+     touch release, now 2 VBlanks instead of 4).
   1. Done: user tested v0 on the Retroid (field perfect). Menus run at 30 (field update stops).
   2. Open issue: field event in `loaded.st` (press A every 45 VBlanks from frame 20): after the
      dialog closes (~205 in both builds) the team gathers at the clubhouse door and vanishes at
@@ -65,11 +113,33 @@ User data on the Retroid:
      (c) the pitch scroll moves in uneven 3/1 px steps per VBlank (camera is whole pixels, the pitch
      scrolls ~4/3 px per camera px): a sub-pixel camera would need the BG scroll path (0xAB51F0,
      0xAC18B4) to take a fractional camera.
-  4. Special-move cutscenes: see 3b.
+  4. Special-move cutscenes: done on the bench (session 5), user check on the Retroid pending.
+     Residual: total length 5-10 VBlanks short. The third event script context (0x1563E880, frame
+     counter +0x164 by delta, per-command timer +0x168) drifts 2-5 frames ahead and moves to its
+     next command ([+0x11C]) earlier, and the script releases the anim (0xACC0F4 from the command at
+     0xAE0280) ~8 VBlanks early in `auto/00900.st`. Likely sub-update rounding of waits (`[rec+0x10]
+     -= [ctx+0x174]`, 0xADFB10) and the start phase; not a 2x counter.
   5. IE2 field: done on the bench (see "IE2 field"); left: user check on the Retroid (walking,
      dialog text speed, random encounters outdoors). IE2 matches/menus stay 30 (gated).
      IE3 (`ina_main3ogre.cro`): same route as IE2 (instruction patterns of the IE1 sites, own map
      address from `notes/cros.py`).
+  6. Next target for real 60: match live play. The match logic 0xB7B3AC is fixed-step (per-update
+     counters 0x8622C60/D24/D28, players and ball move a fixed step per update, AI rolls per update),
+     so real 60 means a DS-style rescale of speeds, timers and AI rates (see third/fourth sessions).
+     **Hand-over for that session (from session 5):** order agreed with the parent session:
+     (1) new cave space first. PAD is full (GATE+FIELD+EVENT3D, IE2 reuses FIELD at GATE+0x18);
+     POOL black-screened at cold boot. Either prove a candidate never executed AND never read (exec
+     traps `execboot.py`/`execwatch.py` + debug-core read watch on the whole range) across cold boot,
+     field, a match, a cutscene, with a cold boot that reaches a match; or free space inside
+     ina_main1.cro by rewriting functions in place more compactly (the romfs CRO is replaced
+     wholesale, so no dead-code proof is needed; EVENT3D shows the method: leftover `nop`s from the
+     port, tail call -> `bl` + existing epilogue, answers in flags). (2) rescale live play step by
+     step (movement, ball, clock 0xB37C80 + per-update counters, timers, AI rolls, touch/input
+     windows), each measured with `matchab.py` against the original (`axis: steps` idea: original
+     update k vs patched update 2k). (3) after each stable step: cold boot (`modboot.py
+     "mash:A:3600" <st>`; a boot that reaches a match is still to be scripted), GAME.md, report; no
+     push, no commit. The Event3D EVENT3D cave already alternates FLAG 2/3; live play will need its
+     own FLAG setter (the old MATCH hook site 0xB7BB24 nop).
 - 2026-12-11, first session. Bench set up, no patch yet.
 - **Bench**: `notes/ie.py` `make_emu(state, new3ds=True)` (savedir `out/ie123/save` with the player's
   save installed; Old 3DS mode fails `kernel/memory.cpp` assertion on the player's .cst states). Runs
@@ -271,6 +341,255 @@ User data on the Retroid:
   Player x/y in `ie2field.st`: 0x149C4A40 / 0x149C4A48 (fx32).
   `notes/ie2_field.py pace <state> <n> <keys> [--old] [--orig]` = pace60 for IE2.
 
+- **2026-12-11, fifth session (special-move 3D cutscenes at real 60, on top of v0 = `IE_MATCH60=0`).**
+  - The cutscene is the screen `iz1_CMainPlayScreenEvent3D` (vtable 0xC33E80, update = slot +0x1C
+    0xB8E0A4). The match logic does NOT run during it (match counters frozen). Its managers
+    (0x86098E0, 0x8609900, anim manager [0x86098C0] via 0xB3F598, 0x8609920, 0x86099A0) all step by
+    the engine delta, so the 3D anims, camera and effects are right at 60 with delta 1 (forced FLAG: the
+    picture matched the original frame for frame, only shifted).
+  - Per-update things found: (1) the match clock tick 0xB37C80 (clock 0x8639EE0 += [mgr+0xB50] = 12,
+    countdowns, [mgr+0xBD8]--) is the tail of the update; (2) loading: anim entries (0x1C bytes at
+    [[0x86098C0]+0xC], state +0xD: 1 loading, 2 loaded, 3 playing) and then the anim resource itself
+    (bound into the player at entry[+0x10]+0x910 by 0xB55A60/0xB51818 ~12 updates after state 3) are
+    polled once per main-loop pass, so at 60 loading ends in half the VBlanks (cutscene 20 VBlanks early).
+  - Patch (patch60 `REWRITES["EVENT3D"]` + cave `event3d` = GATE + 0x2C): the update's tail
+    0xB8E158-0xB8E1A8 (3 nops in it) is rewritten in place; it reads the speed of anim entry 0's player
+    ([[[0x86098C0]+0xC]+0x10]+0x948, 0 until bound). Only when nonzero: FLAG alternates 2/3 (parity) and
+    the clock tick runs every other update. GATE, FIELD and EVENT3D share one cave + literal: PAD is full.
+  - Measured (`notes/cut.py`, `cutcmp.py`, `cutanim.py`): `auto/00300.st` "Entrada tormenta": loading
+    identical, animation 60/60 matching the original image within 2 VBlanks, clock identical during
+    the 60 part; ends ~5 VBlanks early. `auto/00900.st` "Disparo con rebotes": same, clock identical
+    to frame 540, but the Event3D exit tail after the anim is ~10 VBlanks shorter (open, "Next steps" 4).
+  - Bench: cutscene frames render ~3 fps in software; run long measurements in the background.
+    Cold boot with the mod: `modboot.py "mash:A:3600" <out.st>` reaches the IE1 field (all words "mod").
+
+- **2026-12-11, sixth session (IE1 live play at real 60 Hz, LIVE60; in progress).**
+  - **Cave space inside ina_main1** (`notes/compact.py`): the port left 8475 `nop` words in ina_main1 text
+    (~34 KB). `compact(lo, hi)` packs a function in place: nops dropped, b/bl/blx/adr/ldr-literal/vldr
+    re-encoded; literal pools, words the CRO loader relocates (they differ between `ina_main1.cro` and the
+    loaded dump) and jump tables stay put; addresses referenced from outside (branches, pointers, e.g.
+    `ldr pc, [pc, r0, lsl #2]` switch tables) are anchors; a run is packed only if it ends in an
+    unconditional terminator, so the freed words at its end are never reached. ~1000 functions, 0x385C
+    bytes, but scattered: ~107 blocks of >= 32 bytes, the biggest 0xB8. `patch60.layout()` puts a cave
+    hooked from ina_main1 in the smallest block that fits (never in a function that has a hook or word
+    patch) and `patches()` adds that function's packed words. Checked (`notes/compact_check.py`, all ~1000
+    functions packed at once): field identical, matches/duels identical except one CPU-time counter word
+    (0x2B7FB0, fewer instructions run). Note: the CRO is an alias of a heap buffer (0x8659000 = 0xA89000),
+    so RAM compares must skip 0x8659000-0x881D000.
+  - Ghidra export of ina_main1 (5907 functions; function starts from push prologues and bl targets, created
+    by `notes/MakeFuncs.java`): `out/ie123/ghidra_m1/fn/<ADDR>.c`, regenerated by `notes/ghidra_m1.py` (~5 min).
+  - Cold boot into a match: `modboot.py "mash:A:3600,enc:20000,mash:A:2400,touch:160:217*8,-*400,mash:A:400,tap:50:220:600"`
+    (field, random encounter after ~850 VBlanks, "Empezar" on the prep screen, a short encounter mini-match
+    that ends in ~450 VBlanks with the taps). Reports words and match updates at 60. Result with the
+    final session-6 mod: every word "mod", encounter after 846 VBlanks, 919 match updates all at 60 Hz,
+    back on the field at 59-60 swaps per 60 VBlanks (~11 min on the bench).
+  - Regressions (session 6 build): IE1 field 60/60 (`pace60.py walk.st`), IE2 field 60/60, duel prompt
+    `duel1.st` stays 30, special-move cutscene identical, live play 60/60 new images (`pacetap.py`).
+  - LIVE60 (`patch60.py`, env `IE_LIVE60`, default on; `IE_MATCH60` midpoint mode now default off): the
+    match logic runs every VBlank in live play. LIVE cave (one CRO block, 0x58 bytes): at 0xB7BB24 (end of
+    the live-play branch) FLAG = 2 and LPAR (0x42F5A4) flips; DEC entry at 0xB7B3C4 (first call of every
+    0xB7B3AC update) sets DEC (0x42F5A8) = 1 if FLAG is 0 (30 Hz) else LPAR, so DEC is 1 on exactly one
+    update per 2 VBlanks; TICK entry at 0xB7B424 runs the clock tick 0xB37C80 only when DEC is 1 (clock
+    0x8639EE0 identical to the original per VBlank). **Per-update timers**: `DEC_SITES` turns `sub rX, rY, #1`
+    into `bl<cond>` a 5-word cave `ldr ip, =DEC; ldr ip, [ip]; sub rX, rY, ip; bx lr` (flags kept): player
+    +0x100 (0xA93CBC) and +0x108 (0xA952A4). TAIL: the tail call `b 0xA9B890` at 0xB8505C (per-player
+    countdowns +0xFE, +0xD2/+0xD4, +0x104, +0x106, +0x118, +0x102, +0x10A) only on DEC updates.
+    [mgr+0xB54] threshold 10 -> 20 (0xB37B6C).
+  - **Movement (step 1)**: one value scales every player's max speed: `LOGIC_MOVE_STEP` mgr+0x155E4 (0xE00,
+    stored at 0xAB0974), and the ball's dt mgr+0x155E8 (0x166, 0xAB09D0; the ball controller
+    [mgr+0xB3C] keeps a copy at +8 and adds it to the ball's time +0x44; ball position and height are
+    closed-form in that time, so gravity and arcs stay right). The DEC cave keeps the originals in SCALE
+    (0x42F5B0/B4, first value seen at a 30 Hz update) and writes them halved on 60 Hz updates, original on
+    30 Hz ones (so kick-offs, duels etc. keep the original steps). **Step 2** (`IE_LIVE_STEP2`, default on,
+    static word patches): accel 0x266 -> 0x133 (literals 0xAA3A94, 0xA957A4), braking 0x7B -> 0x3D
+    (0xAA98C4), sharp turn speed x0.75 -> x0.875 and heading 0x71C -> 0x390 per update (0xA955B0..C8),
+    rolling ball decel 0x800 -> 0x400 (0xC196C8), ball spin >>5 -> >>6 (0xC1978C), AI cycle mgr+0x15594
+    31 -> 62 updates (0xAA1E8C). These static ones also apply to the few match states that stay at 30.
+  - Measured (`live.py zeus_play.st 240`, original vs LIVE60 at the same VBlank): clock identical; ball
+    x/y/height **identical** for the first ~85 VBlanks (then the play diverges); mean distance walked by
+    the 22 players 113.6 vs 114.3 px after 240 VBlanks (step 1 only: 117.1; no rescale: ~1.75x). Players
+    run ~10 % ahead in the first 70 VBlanks (start ramp, not found yet). Special-move cutscene
+    (`cut.py auto/00300.st 300 450 --patch`) frame pattern identical with and without LIVE60.
+  - **Session 6b (after the first Retroid push)**: more DEC_SITES: stamina counter (0xA957F4), state-9
+    phase +0x115 (0xAA24A8), mgr+0x15572 timeout (0xB378A4), dribble phase (0xA975FC). **RNG**: the
+    gameplay RNG 0xB6BCAC is NOT rolled every update: ~120 rolls per 1200 VBlanks, event-driven
+    (`notes/rngcount.py <state> <frames> [--patch] [--func addr]`, LR logger in POOL, bench only). The
+    biggest source is the per-update decision 0xAABFE4 (rand(100) + rand(30) in 0xAA9A20), tried every
+    update by the player-state handler 0xA9A028 while player+0x17C & 0x40: `DEC_CALLS` skips the call
+    (returns 0 = "not now", the original's failed-roll path) on non-DEC updates. Rolls in zeus_play
+    1200 VBlanks: original 35, LIVE60 without the gate 222, with it 61; zeus_ko 32 / 110. The rest of the
+    gap is time spent in that state: 0xA9A028 runs 346 vs 127 times (2.7x, 2x expected) in zeus_ko, so
+    something that ends that state still counts per update (next lead: what clears +0x17C & 0x40,
+    0xA93D38, or the state change 0xB6D564 from 0xA9A028; watchpoint on player+0x17C).
+    "Start-run excess" is not a scale error: at constant speed the steps match exactly (1.8 px per 2
+    VBlanks vs 0.9 per VBlank); after ~35 VBlanks players take different decisions (stop vs keep running).
+    Not done: touch drag / command taps (no updates-counted window found statically; needs a player's
+    feel on the Retroid); goal replay length (the ring is 90 entries recorded every update and is also
+    the renderer's source, so 3 s needs a bigger ring or 2-update entries: not cheap).
+    Checks of the 6b build (`build_mod.py`, 2026-12-12): cold boot to an encounter mini-match, every word
+    "mod", 906 match updates all at 60 Hz, back on the field; IE1 field 60/60, IE2 field 60/60, live play
+    60/60 (`pacetap.py zeus_play.st`), duel prompt `duel1.st` still 30 (gated). `live.py zeus_play.st 240`:
+    walked 113.1 vs 114.3, ball 382 vs 369, clock identical.
+  - **Hand-over (next session)**, plan agreed (2026-12-12):
+    1. IE1: the 0xA9A028-state time (lead above), then **duels at 60**: the duel prompt / duel animations
+       (`duel1.st`, `duel2.st`) are a different match state and stay at 30 (no FLAG). Same recipe: find the
+       duel state's update in 0xB7B3AC (state byte [proc+0xC]), set FLAG there with a LIVE-like cave, check
+       which of its timers/anims step by the engine delta (fine at 60) and which per update (DEC sites),
+       measure original vs patched with a matchab/live-style A/B, then cold boot (`modboot.py` script above:
+       the encounter mini-match starts with a duel prompt "Toca el icono para regatear").
+    2. IE2 matches and duels (`ina_main2.cro`, maps at 0x9EC000, overlaps IE1): port the IE1 sites by exact
+       instruction sequences (see "IE2 field" and Lessons), with their own DEC/LIVE caves; compact.py and
+       cdis need an ina_main2 dump (`out/ie123/ina_main2.cro` exists; the loaded dump and the relocated-word
+       check must come from an IE2 state, e.g. `ie2field.st`). The IE2 save has no random duels yet:
+       advance the story on the bench with an input script on a **copy** of the save in `out/` (never the
+       user's files) until a match or duel; if that costs too much, write down what is needed.
+  - Static catalogue of the remaining per-update sites (explorer agent, not all verified at runtime):
+    `notes/live_catalogue.md` (RNG 0xB6BCAC rolls per update, stamina +0x94 0xA957EC, phase +0x115
+    0xAA24A8, mgr+0x15572 timeout 0xB378A0, dribble phase 0xA975F8, 0xB7BD30/0xB7B0E8 counters).
+  - `notes/live.py <state> <frames>`: original vs LIVE60 at the same VBlank (counters, clock, camera, ball,
+    mean distance walked by the players and by the ball).
+
+- **2026-12-12, seventh session (IE1 duels at 60, AI decision rate; IE2 matches blocked on a state).**
+  - **Duels** are state 11 of the match process (0xB84FCC object, 0x15647F58 in duel1/duel2/zeus/auto states;
+    [proc+0xC] state, [+0xD] sub): sub 10/11 = intro with the "Roba el balon!" banner, sub 12 = command prompt
+    (0xB7E4F4 waits for both commands, then 0xA9D5A0 resolves the duel once), sub 14/15 = special-move setup;
+    then state 5 (Event3D loading, ~20 VBlanks, stays at 30 like the cutscene loading) and state 0 (Event3D
+    cutscene, already at 60 by EVENT3D). A plain duel goes 11/12 -> 4 (live play) directly. State 4 = live play.
+    [vtable+0x5C] = 0xB53CFC is "screen fade running" (0x8645540 fade table), not a duel flag.
+  - **DUEL** (LIVE_HOOKS): at 0xB7B4D4 (`ldrb r0, [r4, #0xd]`, head of state 11's sub switch) FLAG = 2 and LPAR
+    flips, like LIVE. The duel's only per-update timer was the banner: **R_B4DD38** (DEC_CALLS) runs
+    0xB4DD38(0x8614AF0) = 2D banner/text layer manager (48 entries of 0x48 at +0x24: delay +8, move timer +0x34
+    with velocity +0x38/+0x3C, lifetime +0xA, anim +7, all per update; found with a watchpoint on the entry's
+    +0x34, decrement at 0xB4DF40) on DEC updates only, from the match process (0xB8500C), every state.
+    Banners keep 30 Hz steps (fine, 2D overlay).
+    `notes/duelab.py <state> <frames> "<script>"` (phases original vs patched, new images per phase):
+    duel1.st with taps every 90: intro 11/10+11/11 = 14 VBlanks original, 13 patched (was 7 before R_B4DD38);
+    prompt 60/60 new images; the prompt ends 2 updates after the touch release in both (4 vs 2 VBlanks: faster
+    response, no timed window in the prompt). `auto/00300.st` (Zeus "Entrada tormenta"): prompt -> state 5 at
+    70 vs 68, state 5 21 vs 19 VBlanks, Event3D at 60. Axel has 3 PT in duel1/duel2, so the player's own
+    special-move duel was not driven (tapping the lightning icon at (160,218) opens the list, "Robo rapido"
+    at (70,218) answers "No tienes suficientes PT").
+  - **AI decision rate (the 6b lead)**: the 0xA9A028 state is not a timer. The manager update 0xB37768 has an
+    AI "think" section 0xB37AF0-0xB37B94: the priority player [mgr+0xB4D] or, round robin from [mgr+0xB4C], the
+    first player with the re-think flag +0x117 runs 0xA93058 -> 0xA93178 (next action; 0xA9A028 -> 0xAABFE4 for
+    the CPU team). **One decision per update**, so at 60 Hz teams decided twice as often. 0xAABFE4 is not only a
+    roll (pass/shot/dribble choices, states 0x1A/0x1B); skipping it (6b R_AABFE4) made players re-think on the
+    next update (143 re-entries 1 VBlank apart, rolls still 87 vs 32 in zeus_ko). **THINK** (LIVE_HOOKS, at
+    0xB37AF0 `add r7, r4, #0xB00`): the whole section runs on DEC updates only; [mgr+0xB54] (priority think
+    every 10 counted updates) then counts DEC updates, so 0xB37B6C goes back to the original 10. +0x117 is
+    only cleared by the state setter 0xB6D564, so no request is lost, only delayed <= 1 VBlank (= the
+    original's 2-VBlank quantization). Measured (0xA93178 calls, cumulative): zeus_play original 11/25/40/55/
+    85/111 at 30/60/90/120/180/240 VBlanks, patched 11/25/40/55/85/112; zeus_ko identical to 120, 60 vs 57 at
+    180, then the matches diverge (zeus_ko 480: 157 vs 94, a stoppage in the patched run). 0xAABFE4 rolls in
+    zeus_ko 1200 VBlanks: original 32, LIVE60 6b 87, now 23. `live.py zeus_play.st 240`: ball identical to ~120,
+    walked 114.3 vs 106.6 px (6b: 113.1 vs 114.3; the play diverges after ~120).
+    Tools: `notes/statedur.py <state> <frames>` (episodes and mean length of each player state +0xFC, both
+    builds), call/transition loggers as in `rngcount.py` (LR logger in POOL, bench only).
+    Possession changes reset a whole team to state 2 (0xA9D338 from 0xB693C8): a different number of them
+    between builds is play divergence, not a rate error.
+  - Cold boot (`modboot.py` encounter script of session 6): every word "mod", encounter after 846 VBlanks,
+    461 match updates all at 60 Hz (this time a "score a goal" mini-match, lost 0-1 at 14:34, after the duel
+    prompt "Toca el balon para regatear"), back on the field at 59 swaps per 60 VBlanks.
+  - Regressions (session 7 build): IE1 field 60/60 (`pace60.py walk.st 120 UP --old`), IE2 field 60/60, live play
+    60/60 for 5/5 s (`pacetap.py zeus_play.st 300`); `duelab.py auto/00300.st 450`: Event3D 333 VBlanks at
+    ~60 new images; back to state 1 at 420 vs 436 in the original = 4 VBlanks from the duel/state-5 path plus
+    the known Event3D exit drift (next steps 4).
+  - **IE2 matches: not started, blocked on a state.** `encounter.py` random walk from `ie2field.st` for 15000
+    VBlanks: no encounter (scratch state `out/ie123/ie2enc.st`). Advancing the IE2 story on the bench by
+    script (navigation + dialogs) was judged too costly. `notes/port2.py` (exact instruction patterns without
+    the port's nops; `FUZZY=1` also drops immediates) finds only some IE1 match sites in ina_main2: R_B4DD38
+    -> 0xB25FA4, T_STAM -> 0xB02510, T_DRIB -> 0x9FAB18, rolling-ball words -> 0xBF49D0/0xBF4A94, AI cycle
+    0xAA1E8C -> 0xA07190, THINK -> 0xAC7C8C (fuzzy), main loop -> 0xBF3DE0 (fuzzy, = the known IE2 site).
+    The rest of IE2's match engine is recompiled with other struct offsets and registers: each site needs a
+    manual port (match process, state switch, DEC/LIVE/TICK/TAIL, player timers, movement words) plus cave
+    space in ina_main2 (compact.py on an IE2 dump). **States needed (Azahar .cst from the Retroid, IE2, cheats
+    off, the mod's IE2 field build is fine):** (1) live play just after a kick-off, (2) a duel command prompt
+    (ideally one where the player's character has enough TP for a special move), (3) a moment right before a
+    special-move cutscene; a random encounter or any story match works. Copy them to `out/ie123/cst/`.
+
+- **2026-12-12, seventh session, part 2: IE2 unblocked, bench states made; HAND-OVER for the IE2 match port.**
+  - The player advanced IE2 until random encounters fire; bench copy of that save: `out/ie123/save_ie2_1212/`
+    (same layout as `out/ie123/save`). **`IE_SAVEDIR=save_ie2_1212`** makes `ie.make_emu` (and so drive.py,
+    encounter.py, autoplay.py, every tool) use it. Never use the player's own files.
+  - Path to the IE2 field (New 3DS, deterministic): `drive.py boot` "mash:A:1100,-*100" (credits), then A
+    pulses until the hexagon menu (`states/ie2_menu.st` = menu shown), touch IE2 Ventisca Eterna at (265,60)
+    twice ("touch:265:60*6,-*60,touch:265:60*6"), "mash:A:2400" -> Raimon's entrance (`out/ie123/ie2_f1.st`);
+    `encounter.py` (now make_emu-based) found an encounter after 3935 VBlanks; "mash:A:2400,touch:160:217*8,
+    -*400" (Empezar) -> `states/ie2_ko.st`. A cold boot of the mod to the IE2 field still has to be scripted
+    in `modboot.py` from these steps (its `mash` pulses at i%20<2 like drive.py).
+  - Bench states (New 3DS, cheats off, IE2 encounter mini-match "Mete el primer gol", Raimon vs "Los Virtuosos
+    del Gol"): `ie2_ko.st` = live play right after the kick-off (state 4); `ie2_duel.st` (autoplay frame 300
+    from ie2_ko, taps (50,220) every 90 VBlanks with phase (300+f)%90 < 6) = live play, then from frame ~125
+    a duel (state 11 sub 10/11/12), state 5 at ~160, Event3D special-move cutscene ~180-343, back to 4.
+    `out/ie123/auto2/` has more autoplay states every 300 VBlanks (cutscenes near 1050, 2100, 2700, 3200).
+  - **IE2 match engine = same design as IE1** (state byte [proc+0xC], sub [proc+0xD], same state numbers:
+    4 live play, 11 duel with sub 10/11/12, 5 Event3D loading, 0 Event3D, 1 after it). Map so far
+    (ina_main2 as loaded, dumped to `out/ie123/ina_main2.mem` 0x9EC000-0xC38000; **`CRO=2 cdis.py`**
+    disassembles it; `hook.callers` must also run with CRO=2, it copies the hooked word from cdis):
+    | IE1 | IE2 | what |
+    |---|---|---|
+    | 0xB84FCC | **0xB25F64** | match process (r0 = proc, 0x15656858 in ie2_ko/ie2_duel) |
+    | 0xB7B3AC | **0xAA6200** | match logic (called at 0xB25F8C) |
+    | 0xB7B3C4 `bl 0xB824B8` | **0xAA621C** `bl 0xB20774` | first call of every update: DEC entry |
+    | 0xB7B424 `bl 0xB37C80` | **0xAA627C** `bl 0xB05D78` | clock tick (live play only): TICK |
+    | 0x0862210C | **0x0857FAF8** | match manager (MGR) |
+    | 0x8639EE0 / 0x86398E0 | 0x8593A88 / 0x8593968 | match flags (+0x1A, +0x6E) / (+0x60) |
+    | 0xB8500C `bl 0xB4DD38(0x8614AF0)` | **0xB25FA4** `bl 0xAE4ED0(0x8571DF0)` | banner manager: R_B4DD38 |
+    | 0xB37AF0 | 0xAC7C8C (fuzzy port2) | AI think section: THINK (verify) |
+    | state switch 0xB7B428 | 0xAA6280: `sub r0,#4; ldrlo pc` table at 0xAA62A4 | state 4 -> **0xAA66D0** (live, also 0x23/0x29/0x2B/0x3C), 5 -> 0xAA68E0, 11 -> **0xAA6358** (`bl 0xB21A94`, duel: DUEL hook), default 0xAA697C |
+    | TAIL 0xB8505C (`b 0xA9B890` per-player countdowns) | not in 0xB25F64's tail: the IE2 process ends with `b 0xB05F10(MGR, 1)` when state 4; find the countdown function (+0xFE etc.) by watchpoint |
+    Other port2 hits: T_STAM -> 0xB02510, T_DRIB -> 0x9FAB18, rolling ball 0xBF49D0/0xBF4A94, AI cycle
+    0xA07190, main loop 0xBF3DE0 (known). Still to find: LIVE site (end of the live branch at 0xAA66D0..),
+    T_P100/T_P108/T_P115/T_M572, the movement step words (mgr+0x155E4/E8 in IE1: look for the same 0xE00/0x166
+    constants stored by IE2's match init), STEP2 words, EVENT3D for IE2's Event3D screen. Cave space: run
+    `compact.py` on ina_main2 (needs the IE2 dump and the IE2 file `out/ie123/ina_main2.cro`), or reuse
+    code.bin caves where hooks can `bl` far (CRO -> code.bin works). FLAG/LPAR/DEC/SCALE in code.bin bss are
+    shared (only one game runs at a time). Method and checks as in IE1 (duelab.py, live.py/matchab.py need
+    IE2 addresses: MGR, player table [MGR+0xB40]? verify, ball 0x863AD60 -> find in IE2).
+
+- **2026-12-13, eighth session: IE2 matches at real 60 Hz (live play, duels, special-move cutscenes).**
+  - `notes/ie2_match.py` (default on, `IE_IE2MATCH=0` leaves it out; `build_mod.py` adds its words to
+    ina_main2.cro; `apply(emu)` on the bench writes patch60's code.bin part + ie2_field + the match words; the word
+    lists are cached in `out/ie123/ie2_match.{cro,bench}.json`, keyed by the sources' mtimes). Same design as IE1;
+    FLAG/LPAR/DEC shared in code.bin bss, IE2's original steps kept in SCALE2 = FLAG + 0x18.
+  - IE2 sites (IE1 -> IE2): LIVE 0xB7BB24 -> **0xAA6750** (nop at the end of the live branch; the same cave is the
+    DUEL entry at **0xAA6358** `mov r0, r4` before `bl 0xB21A94` = the whole state 11, so it ends with `mov r0, r4`);
+    DEC 0xAA621C (`bl 0xB20774`); TICK 0xAA627C (`bl 0xB05D78`); TAIL **0xB25FFC** `b 0xB05F10(mgr, 1)` (IE2's
+    per-player countdowns, called only in state 4); banners 0xB25FA4 -> 0xAE4ED0; THINK **0xAC7C8C** (skip to
+    0xAC7D30; priority mgr+0xB8D, round robin +0xB8C, counter +0xB94 vs 10 at 0xAC7D08). Move step **mgr+0x11904**
+    (0xE00), ball dt **mgr+0x11908** (0x166), ball controller **[mgr+0xB7C]** (+8 = dt copy, +4 = ball object
+    0x859E268). DEC_SITES: T_P100 0x9F71CC (`subgt r0, r3, #1`, [[p+0xEC]+0x20]), T_P108 0x9F8B84, T_STAM 0xB02510,
+    T_P115 0xA0782C, T_M572 0xAC795C (mgr+0x1187C), T_DRIB 0x9FAB18. STEP2 words: accel literals 0xA09190 /
+    0x9F90A8, braking 0xA0F6D8, sharp turn 0x9F8E00-0x9F8E18 (register r1), rolling ball 0xBF49D0/0xBF4A94, AI
+    cycle 0xA07190. EVENT3D: iz2_CMainPlayScreenEvent3D update 0xB2F82C (vtable 0xC16E8C), tail 0xB2F8E0-0xB2F930
+    rewritten like IE1 (r5 = 0x08566188 anim manager, same +0xC/+0x10/+0x948 chain: speed nonzero ~VBlank 260-332
+    of ie2_duel.st), `bl` to patch60's EVENT3D cave in code.bin. Static site search by an explorer agent (table in
+    the session notes), checked by disassembly.
+  - IE2 match structs: mgr offsets are IE1 + 0x40 around 0xB40-0xBA0 (player table **[mgr+0xB80]**, players at
+    [t+8+4i], 0 for empty slots: the encounter mini-matches are 4 v 4). The player struct (0xFC bytes,
+    0x8594DE8 + 0xFC*i, by 0xB1871C) keeps its data in sub-structs: [p+0xE8] = 0x20-byte entries, **x/y at +0/+4**,
+    anim timer +0xC, anim frame +0x10 (the anim step 0xA580C4 subtracts the engine delta [obj+0xFC], fine at 60);
+    [p+0xEC] holds the timers. Clock 0x8593A88 (0 and frozen in "Mete el primer gol").
+  - Cave space: `compact.py` now takes CRO 2 (`compact.load(2)`, regions start at each `push {.., lr}`, no Ghidra
+    export needed; data segment 0x8566068+0x3664 dumped to `out/ie123/ina_main2_data.mem` from ie2_ko.st): 138
+    functions, 0x1CC8 bytes free, the largest block 0xC8. ina_main2 has `ldr pc, [pc, rX, lsl #2]` jump tables
+    (IE1 used `add pc`); compact refuses those regions (reads pc).
+  - Tools: `matchab.py`/`live.py`/`duelab.py` take `IE_GAME=2` (with `IE_SAVEDIR=save_ie2_1212`; duelab
+    `--proc 0x15656858`): IE2 columns clk = mgr+0xB94, 9ee0 = clock 0x8593A88, players as above, no ball/camera.
+    `modboot.py --ie2` = cold boot with a copy of save_ie2_1212 (script in its docstring), checks every IE2 word.
+  - Measured (`live.py ie2_duel.st 120 "60-65:touch:50:220"`): clock identical on even VBlanks (patched ticks 1
+    VBlank earlier on odd ones: DEC phase), walked 10.0 vs 10.4 px, gap 0.3 px. `duelab.py ie2_duel.st 420` (taps
+    every 90 at the autoplay phase): live 1-123 both (bottom 122 vs 62 new images), duel 11/10-12 within 1 VBlank,
+    prompt 21 VBlanks both (21 vs 10 new images), state 5 18 vs 20, Event3D 151 vs 158 VBlanks (75 vs 45 new top
+    images), back to live at 336 vs 347.
+  - Checks: cold boot of the built mod to an IE2 encounter (`modboot.py --ie2`): all 1897 ina_main2 words "mod",
+    encounter after 1035 VBlanks, 1050 match updates at 60 Hz, 60/60 swaps at the end. IE2 field 120/120 new
+    bottom images in 120 VBlanks with the match words on. IE1 regression (same mod): cold boot to an encounter, all
+    1848 IE1/code.bin words "mod", encounter after 846 VBlanks (as in session 7), 922 match updates at 60 Hz, back on
+    the field at 59 swaps per 60 VBlanks.
+  - Note: the bench takes minutes per tool start when the word lists are not cached (now cached); a 0xFC/+0x30
+    "state" that looked like 2x was another player's anim frame (0x20-byte entries), not a rate bug.
+
 ## States (`states/`, not in git, cheats off)
 | State | Where |
 |---|---|
@@ -280,6 +599,7 @@ User data on the Retroid:
 | `zeus_ko.st`, `zeus_play.st` | New 3DS: from `.09.cst`, extra-time kick-off / just started |
 | `duel1.st`, `duel2.st` | New 3DS: duel Axel vs Ares (command prompt) |
 | `ie2field.st` | Old 3DS: IE2 (Ventisca) field, Raimon's entrance, from `menu.st` + the player's IE2 save |
+| `ie2_menu.st`, `ie2_ko.st`, `ie2_duel.st` | New 3DS, save `save_ie2_1212` (IE_SAVEDIR): hexagon menu / IE2 encounter live play after kick-off / live play then duel + special-move cutscene (see "seventh session, part 2") |
 
 Code patches on the bench: `notes/patchpace.py <state> <n> <keys> 0xADDR=0xWORD [--old] [--shot tag]`
 writes them right after load_state (before the JIT compiles them).
@@ -300,11 +620,37 @@ writes them right after load_state (before the JIT compiles them).
   RAM range original vs patched; `mscan.py <state> <updates>` per-update counters grouped by player;
   `corr.py <state> <addr> [n] [--tol t]` RAM words that follow a value linearly (render copies).
   `IE_MATCH60=0` in the environment = patch v0 (field only) for every tool and `build_mod.py`.
+- Live play at 60 (session 6): `live.py` (original vs LIVE60 per VBlank, EXTRA=addr:type columns),
+  `compact.py` / `compact_check.py` (cave space in ina_main1), `ghidra_m1.py` (decompile ina_main1),
+  `live_catalogue.md` (per-update sites still to do). `IE_LIVE60=0` = build without live play at 60.
+- Special-move cutscenes (session 5): `cut.py <state> <phase> <frames> [--patch] [--npy --tag t] [--rows
+  --w addr,...] [--force a-b]` replays an autoplay state with its taps (phase = the state's frame),
+  `cutcmp.py <tagA> <tagB>` best-matching frame of A for each frame of B, `cutanim.py` Event3D anim
+  entries (state, frame), `cutcall.py` LR logger during a replay, `cutdump.py` memory dumps at frames,
+  `cscan.py`/`cscan2.py` per-update counter scans, `refs.py <addr>` static branches/literals to it.
+- Duels and AI rate (session 7): `duelab.py <state> <frames> "<script>"` match-process phases (state/sub,
+  VBlanks, new images) original vs patched; `statedur.py <state> <frames>` player-state episodes both builds;
+  `port2.py [radius]` (env FUZZY=1) IE1 match sites -> ina_main2 by instruction pattern.
+- IE2 matches (session 8): `ie2_match.py` (patch), `IE_GAME=2` for matchab/live/duelab, `modboot.py --ie2`.
 - `pace.py <state> <n>` per-frame change pattern of both screens; `force.py` same with a word
   forced; `diff12.py dump|cmp` snapshots of bss + heap + linear heap; `watch.py` debug-core
   watchpoint; `fpsobj.py` cSysFPS dump.
 
 ## Lessons
+- Porting between the IE CROs: once one function pair is known, struct offsets often shift by a constant (IE2
+  mgr = IE1 + 0x40 around +0xB40): grep the known IE2 function for the shifted offsets before scanning RAM.
+- A scan of "per-player words that change" can land in the next player's entry when sub-structs are packed
+  arrays (IE2's 0x20-byte [p+0xE8] entries): check the stride between players before naming a field.
+- A scene whose systems already step by the engine delta needs only the gate, but check what it
+  polls: loaders that advance once per main-loop pass finish in half the VBlanks at 60. Open the
+  gate only once the scene's own content is ready (here: the anim player's speed is nonzero).
+- When cave space is gone, rewrite the hooked function's tail in place: leftover `nop`s from the
+  port, a tail call turned into `bl` + the existing epilogue, and a cave that answers in the flags
+  (`ands`) instead of a register saved 3 words here. FLAG can carry parity: set 2 and 3 in turn
+  (the gate takes 1 off per frame), so a per-update tick can run every other update.
+- Bench cutscene frames render at ~3 fps in software: compare top-screen snapshots per frame
+  (`cut.py --npy`, `cutcmp.py`) instead of PNG screenshots, and run every long measurement in the
+  background. Autoplay states need the same taps replayed (`cut.py` phase), or nothing happens.
 - IE 1-2-3 is three DS games ported as CROs over a small code.bin "DS platform" layer. The DS
   `OS_WaitVBlankIntr` became a stub (code.bin 0x14A8AC `bx lr`), so the old "delta <= 1 -> wait and
   add 1" in the main loop no longer waits: it only fakes delta = 2. Look for that kind of leftover
@@ -345,3 +691,10 @@ writes them right after load_state (before the JIT compiles them).
   branch targets left out) find the same sites in another game's CRO in seconds; then read the
   map address from a state (`cros.py`) before writing words, because the CROs overlap in memory.
 - Don't put ";" in cave comments: `hook.assemble` splits lines on ";" (use "," or "@" only).
+- A fixed-step AI that lets one player decide per update (round robin) doubles the team's decision rate at
+  60 Hz even when every timer is right. Gate the whole "who thinks now" section on the 30 Hz updates, not the
+  decision function: skipping the decision itself leaves the request pending and the player re-asks next update.
+- Compare AI or RNG activity only before the two builds' matches diverge (cumulative counts per 30 VBlanks
+  from the same state); totals over 20 s are dominated by divergence (possessions, stoppages).
+- `until ! pgrep -f name` in a background shell matches its own command line and never ends: wait on a
+  file (`until [ -s out ]`) or `pgrep -f "Python.*name"`.

@@ -1,7 +1,7 @@
 """Per-update counter scan during a cutscene (original build, cut.py autoplay taps): words/halfwords that
 change by the same small step on every 30 Hz update for a while (timers, phase waits), then stop or reset.
 
-    .venv/bin/python games3ds/ie123/notes/cscan.py <state> <phase> <from_frame> <updates> [lo-hi,...] [--min k]
+    .venv/bin/python games3ds/ie123/notes/cscan.py <state> <phase> <from_frame> <updates> [lo-hi,...] [--min k] [--all (keep counters that run through the window)]
 Default ranges: ina heap 0x08600000-0x08700000 and linear heap 0x14000000-0x16000000.
 Prints address, size, step, first value, the frame (VBlank) the run started and stopped.
 """
@@ -59,7 +59,7 @@ for ri, (lo, hi) in enumerate(rng):
                 continue
             if run[-1] - run[0] + 1 != len(run):
                 continue
-            if run[-1] == n - 1 and not other and run[0] == 0:
+            if run[-1] == n - 1 and not other and run[0] == 0 and "--all" not in sys.argv:
                 continue   # counts through the whole window: a free-running counter
             addr = lo + j * w
             if w == 2 and V.shape[1] and any(True for _ in []):

@@ -7,13 +7,23 @@ Game: **Inazuma Eleven 1-2-3** (3DS), title ID `00040000000BB800`. Emulator: Aza
 Android, Retroid Pocket Duo, New 3DS mode).
 
 ## What runs at 60
-- **IE1 overworld**: walking, followers, NPCs, dialogs, entering buildings, random encounters
-  (checked on the Retroid).
-- **IE2 overworld**: walking and the field (checked in the emulator on a PC).
-- **IE1 special-move cutscenes** (the 3D animations during matches; checked in the emulator on a PC).
-- **IE1 matches**: in progress and experimental. Some things may still move at the wrong speed.
+All checked on a Retroid Pocket Duo.
 
-Menus, IE3, and the rest of IE2 still run at 30 fps.
+**Inazuma Eleven 1**
+- **Overworld**: walking, followers, NPCs, dialogs, entering buildings, random encounters.
+- **Matches**: live play with the game logic really running at 60 (players, ball, clock and AI at
+  the original speed), duels, and the 3D special-move animations.
+- Still at 30: the pause menu, and the dialogs and scenes before a match or a duel.
+
+**Inazuma Eleven 2**
+- **Overworld** and **matches**: same as IE1 (live play, duels, special moves).
+- Known issue: the celebration after a duel runs too fast.
+- Still at 30: menus other than the pause menu, and the dialogs and scenes before a match or a duel.
+
+**Inazuma Eleven 3**: not started, runs at the original 30 fps.
+
+Known differences everywhere: each special-move animation ends about 0.1 s early, and goal replays
+are shorter (1.5 s instead of 3 s).
 
 ## Files
 - `00040000000BB800/exefs/code.ips`: the code patch (hooks only, no game data).

@@ -4,7 +4,8 @@ Reads notes/patch60.py and writes:
 
   out/ie123/mod/00040000000BB800/exefs/code.ips          caves + code.bin hooks
   out/ie123/mod/00040000000BB800/romfs/cro/ina_main1.cro IE1 hooks (CRO file offset = address - 0xA89000)
-  out/ie123/mod/00040000000BB800/romfs/cro/ina_main2.cro IE2 field hooks (ie2_field.py, offset = address - 0x9EC000)
+  out/ie123/mod/00040000000BB800/romfs/cro/ina_main2.cro IE2 field + match hooks (ie2_field.py, ie2_match.py,
+                                                          offset = address - 0x9EC000)
 
 Copy the 00040000000BB800 folder to `Azahar/load/mods/` (`--install <Azahar user dir>` does it
 locally; `--push` copies it to the Retroid over adb). No cheat is needed: the gate in code.bin keeps
@@ -103,7 +104,10 @@ def build():
         else:
             put(code, a - CODE_BASE, orig, new, f"{a:08X}")
             report.append(f"code.bin {a:08X} {orig:08X} -> {new:08X}")
-    for a, (orig, new) in sorted(IE2.cro_patches().items()):
+    import ie2_match
+    cro2 = dict(IE2.cro_patches())
+    cro2.update(ie2_match.patches())        # IE2 matches (IE_IE2MATCH=0 leaves them out)
+    for a, (orig, new) in sorted(cro2.items()):
         put(cros["ina_main2.cro"], a - IE2.M2[0], orig, new, f"{a:08X}")
         report.append(f"ina_main2.cro {a:08X} {orig:08X} -> {new:08X}")
     mod = os.path.join(OUT, TID)
