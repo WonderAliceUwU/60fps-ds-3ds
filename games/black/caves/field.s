@@ -13,8 +13,10 @@
 @ (64 x 16: x y z written), CAM 0x023DFC00 (prev eye, prev target, cur eye, cur target, written),
 @ DT 0x023DFC40 (last draw duration in scanlines), DEND 0x023DFC50 (VCOUNT+1 when the dispatcher returned
 @ this frame, 0 = none), TAIL 0x023DFC54 (estimated lines from the dispatcher's return to the VBlank wait),
-@ LOGN 0x023DFC58 (entries in ACT), LOGON 0x023DFC5C (1 while the logic step runs), ACT 0x023DE000-0x023DE7FF
-@ (64 x 32: render item position pointer, old xyz, saved current xyz, written flag).
+@ LOGN 0x023DFC58 (entries in ACT), LOGON 0x023DFC5C (1 while the logic step runs), PRO 0x023DFC60
+@ (fieldmap whose frame prologue the logic step deferred, 0 = none), ANIM 0x023DFC68 (map anim system,
+@ its saved +0x1C), ACT 0x023DE000-0x023DE7FF (64 x 32: render item position pointer, old xyz, saved
+@ current xyz, written flag).
 
 @ Main loop hook (arm9 0x020051A0 "blx OS_WaitIrq" -> "blx loopend", same length so a return address
 @ inside OS_WaitIrq stays valid when the code is first written). Measures the frame's tail: the work
@@ -57,6 +59,7 @@ entry_draw:
 @ normal draw frame: time it
     bl vcount
     mov r7, r0
+    bl prologue
     ldmia sp, {r0, r1, r2}
     blx r2
     mov r6, r0
@@ -76,6 +79,7 @@ logic:
     ldr r3, =0x023DFC58
     mov r0, #0
     str r0, [r3]
+    str r0, [r3, #8]
     mov r0, #1
     str r0, [r3, #4]
     ldmia sp, {r0, r1, r2}
@@ -127,9 +131,33 @@ logic:
     str r0, [r3]
     ldrb r2, [r0, #0x1C8]
     str r2, [r3, #4]
+@ map animations (water, flowers...) advance in every draw (ov021 0x0218CC34, skipped while
+@ [[fieldmap+0x48]+0x1C] is 0): hide them from the extra draw, or they run at double speed
+    ldr r1, [sp, #4]
+    ldr r0, [r1, #0x48]
+    cmp r0, #0
+    ldrne r2, [r0, #0x1C]
+    movne r3, #0
+    strne r3, [r0, #0x1C]
+    ldr r3, =0x023DFC68
+    stmia r3, {r0, r2}
+@ the frame's first part (edge map blocks, map anims) is drawn at the end of the logic step: it was
+@ deferred (pro_hook), draw it now with the interpolated camera
+    bl prologue
+@ hiding fieldmap+0x28 also hid its draw-only part (ov021 0x0219047C, called at the start of the 3D
+@ draw 0x02189810: talk balloon tail and other immediate polygons): call it here
+    ldr r3, =0x023DFC44
+    ldr r0, [r3]
+    cmp r0, #0
+    ldrne r3, =0x0219047D
+    blxne r3
     ldmia sp, {r0, r1}
     ldr r3, =0x02188911
     blx r3
+    ldr r3, =0x023DFC68
+    ldmia r3, {r0, r2}
+    cmp r0, #0
+    strne r2, [r0, #0x1C]
     ldr r3, =0x023DFC48
     ldr r0, [r3]
     ldr r2, [r3, #4]
@@ -415,6 +443,26 @@ ra_l:
 @ 0x0204F638 ARM "ldr r3, [r0, #8]" (E5903008) -> "b set_hook"
 patch:
     push {r4, lr}
+@ NNS anim format table: joint-animation calc (0x0206EB7C) -> anim.s jnt_wrap (data word, no cache op)
+    ldr r0, =0x020A8224
+    ldr r1, [r0]
+    ldr r2, =0x0206EB7C
+    cmp r1, r2
+    ldreq r1, =0x023DE800
+    streq r1, [r0]
+@ cutscene track getters (Thumb, 4-aligned) -> anim.s trk entries: "bx pc, nop, ldr pc,[pc,#-4], .word"
+    ldr r4, =0x02011610
+    ldr r1, =0x6A811C0A
+    ldr r2, =0x023DE804
+    bl thpatch
+    ldr r4, =0x02011638
+    ldr r1, =0x6AC11C0A
+    ldr r2, =0x023DE808
+    bl thpatch
+    ldr r4, =0x02011660
+    ldr r1, =0x6B011C0A
+    ldr r2, =0x023DE80C
+    bl thpatch
     ldr r4, =0x020051A0
     ldr r0, [r4]
     ldr r1, =0xE9FCF07F
@@ -449,6 +497,20 @@ patch2:
     bl flush
     pop {r4, pc}
 
+@ r4 = Thumb function (4-aligned), r1 = its original first word, r2 = ARM target. Only while original.
+thpatch:
+    ldr r0, [r4]
+    cmp r0, r1
+    bxne lr
+    push {lr}
+    ldr r0, =0x46C04778
+    ldr r1, =0xE51FF004
+    stmia r4, {r0, r1, r2}
+    bl flush
+    add r4, r4, #8
+    bl flush
+    pop {pc}
+
 @ r4 = patched address: clean D line, drain write buffer, invalidate I line
 flush:
     mov r0, #0
@@ -456,4 +518,40 @@ flush:
     mcr p15, 0, r0, c7, c10, 4
     mcr p15, 0, r4, c7, c5, 1
     bx lr
+
+@ ---- frame prologue ----
+@ The logic step ends (ov021 0x021888C8 -> 0x02189084) by starting the 3D frame: camera load, edge map
+@ blocks, map animation models (0x021897DC, through the table at ov021 0x021D35D8 indexed by
+@ fieldmap+0x12C). The draw on the next frame adds the rest and swaps. With two draws per logic step the
+@ second one lacked that part (clear colour wedge at map edges, whole screen flicker at some spots).
+@ The table entry points here: while the logic step runs (LOGON) the prologue is only recorded (PRO =
+@ fieldmap), and prologue runs it before each draw. Otherwise it goes straight to the original.
+pro_hook:
+    mov r12, r0
+    ldr r12, =0x023DFC5C
+    ldr r12, [r12]
+    cmp r12, #0
+    ldreq r12, =0x021897DD
+    bxeq r12
+    ldr r12, =0x023DFC60
+    str r0, [r12]
+    bx lr
+
+@ run the deferred prologue (0x02189084, fieldmap) with ARM9 main-memory priority, as 0x021888C8 does
+prologue:
+    push {r4, lr}
+    ldr r3, =0x023DFC60
+    ldr r0, [r3]
+    cmp r0, #0
+    popeq {r4, pc}
+    ldr r4, =0x04000204
+    ldrh r1, [r4]
+    bic r1, r1, #0x8000
+    strh r1, [r4]
+    ldr r3, =0x02189085
+    blx r3
+    ldrh r1, [r4]
+    orr r1, r1, #0x8000
+    strh r1, [r4]
+    pop {r4, pc}
     .ltorg

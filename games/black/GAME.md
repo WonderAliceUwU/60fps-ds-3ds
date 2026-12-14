@@ -3,6 +3,48 @@
 Internal ROM name `POKEMON B`, game ID `IRBO 106820A5`. Codes in `codes.txt`, tests in `tests/`.
 
 ## Current status
+- **Gift-box cutscene at 60 (2026-12-14)**, state 18 (bedroom, facing the box), `tests/giftbox.json`,
+  `notes/giftbox_rate.py`. The scene is overlay ov223 (0x021B95A0, over part of ov021; the field
+  dispatcher does not run). It draws and swaps every frame, but plays 30 fps data at 60 Hz: its clocks
+  advance 0x800 (half a frame) per frame and everything is evaluated at the whole frame:
+  1. NNS G3D joint animations (box, ribbon, starters): calc 0x0206EB7C via the anim format table word
+     arm9 0x020A8224. Now `caves/anim.s` jnt_wrap: with a fractional frame it evaluates F and F+1 and
+     blends the 21 result words (scale, rot matrix, trans) when both have the same flags.
+  2. Baked camera tracks: Thumb getters 0x02011610 / 0x02011638 / 0x02011660 copy entry
+     [(frame>>12) - chunk base] of streamed 10-frame chunks (anim +0x0C frames, +0x10 frame, +0x14 base,
+     +0x18 chunk length, tracks +0x1C/+0x20/+0x24, valid flags +0x28/+0x2C/+0x30). They now jump to
+     `anim.s` trk_*: blend F with F+1, or extrapolate from F-1 at the last entry of a chunk (F+1 isn't
+     loaded yet; entry 10 is garbage).
+  - field.s `patch` installs both while the field runs (the scene is always entered from the field):
+    table word (data, only while 0x0206EB7C) and the 3 getters ("bx pc; nop; ldr pc,[pc,#-4]; .word",
+    only while the first word is original, with flush of both cache lines).
+  - Whole frames give the original results, so every other scene is unchanged (visual.py states
+    14-17, 2, 1 OK; all 7 tests OK). Scene timeline identical (giftbox test: same clock, box frame,
+    336 clock advances). The field codes (from before this change) enter the scene 1 frame late; it
+    resyncs at the next A press. Not fixed here.
+  - Still stepwise, not motion: the card fading in (~f270-315, 3D alpha, probably the material anim
+    0x02070434 at half speed) and the white fade (brightness 1 level / 3 frames). Particles (0x0214Cxxx)
+    also update at 30; not looked at, not visible as judder in DeSmuME.
+- **Retroid report 2 fixes (2026-12-14)**, from the player's Retroid save (new game, Nuvema; pulled to
+  `out/black/retroid.sav`, booted with `notes/load_sav.py <out> 12 <sav>`; states 14-17):
+  1. **Map-edge flicker / whole-screen flicker (east edge) / Route 1 edge: fixed.** The field logic step
+     ends by *starting the 3D frame* (ov021 0x021888C8 -> 0x02189084 -> table 0x021D35D8[fm+0x12C] =
+     0x021897DC: camera load, edge map blocks, map anim models, ~518 polys); the next frame's draw adds
+     the rest and swaps. The extra draw got it, the normal draw did not (clear-colour wedge, whole screen
+     at Nuvema's east edge). Now the table entry points to the cave's `pro_hook`: during the logic step it
+     only records the fieldmap (PRO); `prologue` runs 0x02189084 before *each* draw (extra one with the
+     interpolated camera). Logic frame got ~2 lines shorter, draw ~3 longer: fit rate unchanged.
+  2. **Sea at double speed: fixed.** Map animations advance in every draw (0x0218CC34 -> 0x02169308 per
+     anim object). The extra draw now runs with [[fm+0x48]+0x1C] = 0 (the function's own guard).
+  3. **Talk balloon tail flicker: fixed.** The balloon tail is drawn by 0x0219047C (draw-only, called at
+     the start of 0x02189810 when fm+0x28 != 0); hiding fm+0x28 from the extra draw hid it too. The cave
+     calls 0x0219047C(saved fm+0x28) before the extra draw.
+  - Check: `notes/visual.py` (states 14-17 idle: every patched frame is an original picture; FAILS on
+    the old codes at all four). All 6 tests OK (encounter also watches 0x021D35D8 in ov093).
+  - Side note: map anim byte +0x43 (objects drawn, read as +0x42 by 0x0218DF80 to split anims between
+    prologue and draw) now counts both draws, capped at the anim count: only moves the split, every
+    draw still draws all anims (visual.py state 14 identical to the original).
+  - The gift-box cutscene at 30: done (see the entry above).
 - **Retroid report fixes (2026-12-10, evening)** after the player tested the 21:02 push:
   1. **Battle crash on the first move: fixed.** While ov093 (battle) loads over ov021, ov021's
      dispatcher words (the old AR condition) stay intact for ~14 frames, so the codes wrote the two table
@@ -76,7 +118,12 @@ Internal ROM name `POKEMON B`, game ID `IRBO 106820A5`. Codes in `codes.txt`, te
 | 11 | Route 1 at the edge of the tall grass (autumn), free control; player slot 5 (x 02252728, z 02252730) |
 | 12 | Route 1 on the bicycle, on the path just below the grass; player slot 5 |
 | 13 | Wild battle (Patrat, Route 1) at "What will Stoutland do?" |
-States 1-6 made by `notes/drive.py` from a fresh boot (no save). Player is "AAAAAAA" with Tepig.
+| 14 | Nuvema south shore, standing (sea animation, west map edge). From the player's Retroid save |
+| 15 | Nuvema shore, talking to the scientist (balloon with tail) |
+| 16 | Nuvema east edge by the sea (whole-screen flicker spot with the old codes) |
+| 17 | Nuvema north exit, Cheren next to the player (Route 1 edge visible) |
+| 18 | New game, bedroom, facing the gift box (free control): A opens it (cutscene, ov223) |
+States 1-6 and 18 made by `notes/drive.py` from a fresh boot (no save). State 18: boot, `900 START 60 A 60 A 60`, `A 200 Ax20 60`, `Ax15 60`, `Ax40 60` (name screen), `START A 60 Ax10 60`, `Ax40 60`, `Ax15 300`, `1500` (intro flyover), `Ax90 1200`, `DOWN:4 40`. Player "AAA". Player is "AAAAAAA" with Tepig.
 States 10-13 from the player's postgame save (`notes/load_sav.py`, player CYCLOPS), driven with
 `notes/nav.py` (drive.py syntax). Route from the bedroom: UP:16 UP:16 RIGHT:48 UP:16 UP:16 RIGHT:32
 (stairs), then two long postgame cutscenes (mom + Looker, then Cheren outside: ~200 A presses).
@@ -109,6 +156,10 @@ Arena (0x023FFDA0): MAIN 0x023B47F0-0x023E0000, unused (zero in every state and 
 | 0x0204F638 (ARM, arm9, compressed part) | render item position setter (r0 container, r1 index, r2 -> xyz). Called in the logic step by 0x0219F175 (player) / 0x0219F2A9 (NPCs) for the billboard actors (items 0x0227A410.. in state 2) | write hooks |
 | ov021 0x021AC3F8 / 0x0204F638 | DRAW callback (node+0xC8) of field effect/attachment nodes (0xD4 bytes, pool [fieldmap+0x94]+0x20, vtable 0x021D909C: init, delete, UPDATE 0x021AC3A5, DRAW): copies the owner map object's position (+y 0x1000) into render item [*(c+8)+idx*0x1C]+4 (setter 0x0204F638). Pure copy, no animation. Reached from DRAW via 0x021890AC -> 0x02189810 -> 0x021ABFEC -> 0x021AC074 -> 0x021AC18C | explorer, exec hooks |
 | ov021 0x02188759 / 0x02188911 | field logic / field draw | table 0x021D36B8 |
+| ov021 0x021888C8 -> 0x02189084 | end of logic step: starts the 3D frame (0x02047964, 0x020479D8, then table 0x021D35D8[fm+0x12C], mode 0 = 0x021897DD: edge map blocks, camera load, map anims part 1) | GX trace by phase |
+| ov021 0x0218CC34 | map anim advance (in draw), skipped while [[fm+0x48]+0x1C] == 0 | per-draw counter 0x022823B8+0x50 |
+| ov021 0x0219047C | draw-only part of the fm+0x28 object (balloon tail etc.), called by 0x02189810 | poly count X vs D |
+| 0x02146A5C | +4/+8 poly/vertex stats, reset in logic (0x02047CE4), not used for culling | write hooks |
 | fieldmap (r1 of dispatcher, 0x022757AC in states) | +0x38 MMDLSYS, +0xA4 G3D camera, +0xC4 seq, +0xC9 parity | probes |
 | MMDLSYS | +4 u16 max (64), +0x18 MMDL buffer, MMDL size 0x100, +0 flags (bit0 used), +0x44/48/4C pos xyz | find_pos + ghidra 0216D88C |
 | G3D camera | +0x20 eye xyz, +0x2C up, +0x38 target xyz (set once per logic step by FIELD_CAMERA ov021 0x0218E540) | write hooks |
@@ -117,20 +168,28 @@ Arena (0x023FFDA0): MAIN 0x023B47F0-0x023E0000, unused (zero in every state and 
 | ov021 0x021903E0 | per-frame updater at fieldmap+0x28 (anims, tasks, camera wrapper apply): called from logic AND draw = once per frame | draw_side.py |
 | 0x02048AD0 | GFL camera switching (loads a G3D camera into the 3D engine) | dis |
 | ov021 0x02188BD8 | FieldMap_Close (seq = 4), called by the warp event at 0x0201452A | write hook on fm+0xC4 |
+| arm9 0x020A8224 | NNS G3D anim format table, joint calc 0x0206EB7C(result, anmObj, node); anim obj +0 frame fx32, +8 res (+4 u16 frames), +0xC calc | gift box anim objects |
+| 0x02011610 / 38 / 60 (Thumb) | cutscene baked track getters (see status), called by the camera update 0x02011B8C | write watch on the camera 0x02278FCC |
+| ov223 0x021B95A0 | gift-box cutscene overlay (scene clock 0x0229C75C in state 18's run) | loaded.py |
 | ov010 0x02155160 | map objects (MMDL) code; ov021 0x02187F00 field; ov093 battle | notes/loaded.py |
 
 ## Code caves (free memory in use)
 | Address | Purpose | Patched site |
 |---|---|---|
 | 0x023DE000-0x023DE7FF | ACT: 64 x 32 bytes, render items moved by the logic step (ptr, old xyz, saved xyz, written) | |
-| 0x023DEC00-0x023DF3FF | field cave (`caves/field.s`, ~0x5F0 bytes): loopend first, then entry_logic/entry_draw, set_hook, patch | table 0x021D36D0/D4 (each conditioned on its own original value); arm9 0x020051A0 and 0x0204F638 patched by the cave |
-| 0x023DF400-0x023DFC57 | field cave variables: PREV 400, CUR 800, CAM C00 (+30 flag), DT C40, saved fm+0x28 C44, event-gate ptr/value C48/C4C, DEND C50, TAIL C54, LOGN C58, LOGON C5C. Never written by codes | |
+| 0x023DE800-0x023DEBFF | anim cave (`caves/anim.s`, ~0x1E0 bytes): entries 800 jnt_wrap, 804/808/80C track getters | arm9 0x020A8224, 0x02011610/38/60 (patched by field.s) |
+| 0x023DEC00-0x023DF3FF | field cave (`caves/field.s`, ~0x764 bytes): loopend first, then entry_logic/entry_draw, set_hook, patch, pro_hook, prologue | table 0x021D36D0/D4 and 0x021D35D8 (each conditioned on its own original value); arm9 0x020051A0 and 0x0204F638 patched by the cave |
+| 0x023DF400-0x023DFC6F | field cave variables: PREV 400, CUR 800, CAM C00 (+30 flag), DT C40, saved fm+0x28 C44, event-gate ptr/value C48/C4C, DEND C50, TAIL C54, LOGN C58, LOGON C5C, PRO C60, ANIM ptr/+0x1C C68/C6C. Never written by codes | |
 
 ## To do
 - [x] Find the frame limiter (two-phase field, see Engine)
 - [x] Field cave assembled, in codes.txt, measured (walk, run, stairs, long event run, battle untouched)
 - [ ] User check on the Retroid (smoothness, fallback rate in towns, icache), then `codes.py xml`
 - [x] Bike, grass, Route 1 NPCs, Castelia (falls back to 30), battles (already 60 in the original)
+- [x] Retroid report 2: map-edge flicker, sea speed, balloon tail (2026-12-14)
+- [x] Gift-box cutscene (bedroom, game start): anim + camera track interpolation (2026-12-14)
+- [ ] Retroid check of the gift-box cutscene; card fade-in alpha / particles still 30 if it shows
+- [ ] Field codes enter the gift-box scene 1 frame late (resyncs): find why if it matters
 - [ ] Surf state and check
 - [ ] Castelia budget (cheaper draw?) once the Retroid says whether it falls back there too
 
@@ -170,3 +229,18 @@ Arena (0x023FFDA0): MAIN 0x023B47F0-0x023E0000, unused (zero in every state and 
     original, and do the cache maintenance (mcr c7,c10,1 / c7,c10,4 / c7,c5,1).
 15. A cave routine called before others must not clobber their inputs (patch clobbered r1 = fieldmap
     and silently disabled all interpolation).
+16. A 3D frame can be built across two phases: here the logic step submits the first ~500 polygons
+    and the draw finishes and swaps. Read the GX polygon count (0x04000604) at the start and end of
+    each phase (logic, extra draw, normal draw): every swapped frame must have the same total as the
+    original. A clear-colour wedge at map edges = the missing part.
+17. Hiding a whole object from the extra draw (fm+0x28) also hides whatever *draw-only* code reads the
+    same pointer later. Grep every reader of the field before zeroing it.
+18. Idle-scene visual test (`notes/visual.py`): standing still, each patched frame must be one of the
+    original's pictures. Catches flicker and double-speed animations at once; run it on old codes too
+    to prove it detects the bug.
+19. A cutscene can draw every frame and still look 30: its clocks advance half a frame per frame and
+    the evaluators use the whole frame (NNS joint anim calc, baked camera tracks). Look for fx32 counters
+    stepping 0x800 per frame; wrap the evaluator to blend frames F and F+1. Timing is untouched, and
+    whole frames (every other scene) give the original result.
+20. Streamed tracks only hold the current chunk: at its last entry F+1 isn't loaded. Extrapolate from
+    F-1 rather than reading past the chunk.

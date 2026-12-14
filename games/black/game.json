@@ -4,11 +4,11 @@
   "gameid": "IRBO 106820A5",
   "folder": "60 FPS",
   "status": "wip",
-  "summary": "Smooth 60 fps overworld (camera and characters interpolated; game speed unchanged).",
+  "summary": "Smooth 60 fps overworld (camera and characters interpolated; game speed unchanged) and opening gift-box cutscene.",
   "guard": [
     "02005168",
     "F000F941"
   ],
   "blocks": true,
-  "completion": 55
+  "completion": 65
 }
