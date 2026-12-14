@@ -17,6 +17,7 @@ Get it, with install steps and credits, from its release thread:
 All credit for it goes to Schlemmes. Its files are not included here: please download them from the thread.
 
 Use one patch or the other, never both: this one only works on v1.0 and that one only on v1.4.
+This repo now also has its own v1.4 patch: [`../release14/`](../release14/README.md).
 
 Game: **Pokemon Omega Ruby v1.0**, title ID `000400000011C400` (no update installed).
 Emulator: Azahar (tested on Android, Retroid Pocket; desktop works the same).

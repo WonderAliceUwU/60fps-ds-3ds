@@ -1,15 +1,15 @@
 {
-  "name": "Pokemon Omega Ruby (v1.0)",
+  "name": "Pokemon Omega Ruby (v1.4)",
   "gameid": "000400000011C400",
-  "status": "paused",
-  "completion": 60,
-  "cheats": "games3ds/oras/release/README.md",
-  "summary": "Real 60 fps in the overworld and in battles as an Azahar mod (code.ips + cheat): walking, NPCs, map, sky, 3D animations, battle turns and the Poke Ball send-out at the original speed. Surfing and some effects not checked yet.",
+  "status": "wip",
+  "completion": 70,
+  "cheats": "games3ds/oras/release14/README.md",
+  "summary": "Real 60 fps as an Azahar mod (code.ips + RomFS patches + cheat) for the v1.4 update: overworld, battles, fades and the new-game cutscenes at the original speed. A v1.0 patch is in games3ds/oras/release/.",
   "cheats_label": "Azahar mod + cheat",
   "known_issues": [
-    "Surfing not checked yet",
-    "Heavy scenes may drop below 60 on weak devices (the game then runs slower, never faster)"
+    "Save screen a few frames ahead",
+    "Entering buildings, wild encounters, fishing and Waterfall not checked yet",
+    "Credits, Hall of Fame and Soaring stay at 30"
   ],
-  "status_note": "**Note:** Schlemmes' [Omega Ruby 1.4 True 60 FPS Patch](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/) (needs the v1.4 update) covers more of the game and may be the better option",
-  "paused_note": "Off the README on purpose (2026-12-13): the plan is a combined patch of Schlemmes' v1.4 community 60 fps patch and this work. Notes stay in GAME.md; release/ is kept. Set status back to \"wip\" to list it again."
+  "status_note": "Test build. Thanks to Schlemmes: ideas from their [Omega Ruby 1.4 True 60 FPS Patch](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/)"
 }

@@ -18,6 +18,7 @@ One file per game in [`cheats/`](cheats/): open it, copy the code (or import the
 | Inazuma Eleven 2 (Inazuma Eleven 1-2-3) | 3DS | Work in progress<br>Field, story scenes, matches, duels, special moves, menus, title screen and the pre-match stadium flyover at 60; pre-match dialogs still 30 | 85% | `00040000000BB800` | [Azahar mod (patches)](games3ds/ie123/release/README.md) |
 | Inazuma Eleven 3 (Inazuma Eleven 1-2-3) | 3DS | Work in progress<br>Not started: runs at the original 30 | 0% | `00040000000BB800` | [Azahar mod (patches)](games3ds/ie123/release/README.md) |
 | Pokemon Black (USA, Europe) | DS | Work in progress | 65% | `IRBO 106820A5` | [code](cheats/Pokemon%20Black%20%28USA%2C%20Europe%29.md) · [melonDS .xml](cheats/Pokemon%20Black%20%28USA%2C%20Europe%29.xml) |
+| Pokemon Omega Ruby (v1.4) | 3DS | Work in progress<br>Test build. Thanks to Schlemmes: ideas from their [Omega Ruby 1.4 True 60 FPS Patch](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/) | 70% | `000400000011C400` | [Azahar mod + cheat](games3ds/oras/release14/README.md) |
 | Pokemon Platinum (USA) | DS | Work in progress | 85% | `CPUE D074D1B3` | [code](cheats/Pokemon%20Platinum%20%28USA%29.md) · [melonDS .xml](cheats/Pokemon%20Platinum%20%28USA%29.xml) |
 | Pokemon SoulSilver (USA) | DS | Work in progress | 65% | `IPGE 2D5118CA` | [code](cheats/Pokemon%20SoulSilver%20%28USA%29.md) · [melonDS .xml](cheats/Pokemon%20SoulSilver%20%28USA%29.xml) |
 | Spider-Man - Web of Shadows (USA) | DS | Work in progress | 90% | `CS5E 87DEB62E` | [code](cheats/Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.md) · [melonDS .xml](cheats/Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.xml) |
@@ -27,6 +28,12 @@ One file per game in [`cheats/`](cheats/): open it, copy the code (or import the
 
 "Work in progress" codes were measured in an emulator on a PC and a Retroid Pocket Duo and may still have bugs, but they work.
 "Completion" is a rough estimate of how much of the game already plays right at 60 fps (and some parts may still be locked to 30fps).
+
+## Credits
+
+- **Schlemmes**, for the [Omega Ruby 1.4 True 60 FPS Patch](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/).
+  The Omega Ruby v1.4 patch here builds on ideas from it (cutscenes, intro, event scenes). It was
+  written from scratch and includes none of their files.
 
 ## How it is made
 
