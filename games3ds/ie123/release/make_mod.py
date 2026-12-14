@@ -123,7 +123,10 @@ def main():
     f, files = romfs_files(sys.argv[1])
     os.makedirs(os.path.join(dest, "exefs"), exist_ok=True)
     os.makedirs(os.path.join(dest, "romfs", "cro"), exist_ok=True)
-    shutil.copy(os.path.join(HERE, TITLE, "exefs", "code.ips"), os.path.join(dest, "exefs", "code.ips"))
+    src = os.path.join(HERE, TITLE, "exefs", "code.ips")
+    dst = os.path.join(dest, "exefs", "code.ips")
+    if not (os.path.exists(dst) and os.path.samefile(src, dst)):   # run from release/: the folder is the mod
+        shutil.copy(src, dst)
     for name in CROS:
         off, size = files["/cro/" + name]
         f.seek(off)

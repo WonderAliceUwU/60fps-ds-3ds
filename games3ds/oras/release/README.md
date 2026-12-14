@@ -1,48 +1,68 @@
-# Pokemon Omega Ruby (v1.0) at 60 fps for Azahar
+# Pokemon Omega Ruby (v1.0) at 60 fps for Azahar (work in progress)
 
-Runs the field and battles at a real 60 fps with the game logic and animations at the
-original speed (the well-known "60FPS" codes only flip the engine to 60 Hz, which makes the whole game
-run 2x fast). Work in progress: see the known issues below.
+The overworld and battles run at a real 60 fps at the game's normal speed. (The well-known "60FPS"
+codes only switch the engine to 60 Hz, which makes the whole game run twice as fast; this one does
+not.) Other scenes stay at 30.
 
-## Another 60 fps patch: Schlemmes' "OR 1.4 True 60 FPS Patch"
-This patch was made independently for **v1.0** (the version without updates): it hooks the field and
-battle modules, rescales each system to the original speed, and keeps the other scenes at 30.
-Schlemmes released a separate patch for **v1.4** (with the 1.4 update installed). It is an Azahar
-mod that runs everything at 60, including cutscenes, the intro and credits, evolutions,
-Soaring, fishing, the Pokedex and the title screen. Its approach is more complete in several places:
-animation curves are interpolated with hard cuts detected, text is printed every frame, and HP bars
-are smoothly interpolated. So **it may give better results**, and it is the one I play with now.
-Get it, with install steps and credits, from its release thread:
-[Omega Ruby 1.4 True 60 FPS Patch, Release 1 (r/PokemonROMhacks)](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/).
-All credit for it goes to Schlemmes. Its files are not included here: please download them from the thread.
+**Have the v1.4 update installed?** Use one of these instead, they cover more of the game:
+- this repo's own [v1.4 patch](../release14/README.md);
+- Schlemmes' [Omega Ruby 1.4 True 60 FPS Patch](https://www.reddit.com/r/PokemonROMhacks/comments/1y5x2ym/omega_ruby_14_true_60_fps_patch_release_1/)
+  (made independently; it runs everything at 60, including cutscenes, the intro and credits,
+  evolutions, Soaring, fishing, the Pokedex and the title screen, with interpolated animations, text
+  printed every frame and smooth HP bars, so it may give better results). Get it, with install steps
+  and credits, from its thread: its files are not included here, and all credit for it goes to
+  Schlemmes.
 
-Use one patch or the other, never both: this one only works on v1.0 and that one only on v1.4.
-This repo now also has its own v1.4 patch: [`../release14/`](../release14/README.md).
+Use only one 60 fps patch at a time: this one works only on v1.0, the other two only on v1.4.
 
-Game: **Pokemon Omega Ruby v1.0**, title ID `000400000011C400` (no update installed).
-Emulator: Azahar (tested on Android, Retroid Pocket; desktop works the same).
+## What you need
+- Your own copy of **Pokemon Omega Ruby** (3DS, title ID `000400000011C400`) **without any update
+  installed** (v1.0).
+- The emulator **Azahar** (Android or PC).
 
-## Files
-- `000400000011C400/exefs/code.ips`: the code (hooks into free space of the game's code; contains no
-  game data).
-- `000400000011C400.txt`: the cheat that turns it on (it also writes the hooks into the field and
-  battle modules when they load). The same cheat, plus "Sin contornos" (removes the outlines),
-  is in [`../cheats.txt`](../cheats.txt).
+## Install on Android (Retroid, phones)
+1. Download this project: <https://github.com/WonderAliceUwU/60fps-ds-3ds/archive/refs/heads/main.zip>
+   and unzip it. Open `games3ds`, then `oras`, then `release`.
+2. Copy the folder `000400000011C400` to the device, into `Azahar/load/mods/` (create the `load`
+   and `mods` folders if they don't exist). You should end up with
+   `Azahar/load/mods/000400000011C400/exefs/code.ips`.
+3. Add the cheat: copy the file `000400000011C400.txt` into `Azahar/cheats/`. (This replaces any
+   other cheats you had for this game. To keep them, open the game's cheats in Azahar instead and
+   paste the contents of the file as a new cheat.) The same cheat, plus "Sin contornos" (removes the
+   outlines), is in [`../cheats.txt`](../cheats.txt).
+4. Start the game, open its cheats and switch on
+   **"60 fps v1.0 (needs code.ips in load/mods), hold R for 30"**.
 
-## Install
-1. Copy the folder `000400000011C400` into Azahar's mods folder, so that you get
-   `<Azahar user folder>/load/mods/000400000011C400/exefs/code.ips`
-   (Android: `/sdcard/Azahar/load/mods/...`; desktop: right-click the game > Open Mods Location).
-2. Add the cheat: in Azahar open the game's cheats and paste the contents of
-   `000400000011C400.txt`, or copy that file to `<Azahar user folder>/cheats/000400000011C400.txt`
-   (this replaces your other cheats for this game; merge by hand if you have some).
-3. Enable the cheat "60 fps v1.0 (needs code.ips in load/mods), hold R for 30" and start the game.
+## Install on PC
+1. Download and unzip the project as in step 1 above.
+2. In Azahar, right-click the game > **Open Mods Location**, and copy the folder `000400000011C400`
+   there.
+3. Add the cheat as in step 3 above (the `cheats` folder is next to `load` in Azahar's user folder),
+   or paste it in the game's cheats window.
+4. Switch the cheat on and start the game.
 
-Hold **R** to see the original 30 fps for comparison. Without the cheat the mod does nothing. Never
-enable the cheat without the mod: it hooks the game into code that is only there with `code.ips`,
-so the game would crash.
+**Never switch the cheat on without the mod folder:** the cheat jumps into code that only exists
+with `code.ips`, so the game would crash.
+
+## Check that it works
+Walk around: the character and the camera move smoothly and the game keeps its normal speed. Hold
+**R** to see the original 30 fps for comparison. Without the cheat the mod does nothing.
+
+## Uninstall
+Switch the cheat off (or delete it), then delete the folder `000400000011C400` from
+`Azahar/load/mods/`.
+
+## What runs at 60
+- **Overworld** and **battles**, with the game logic and animations at the original speed.
+- Everything else (for example cutscenes and the intro) stays at the original 30 fps.
 
 ## Known issues
 - Heavy scenes may not reach 60 on weaker devices: the game then runs slower (it never runs fast).
 - Not everything has been checked yet: surfing, some battle effects and cutscenes may still run some
   part at 2x. Please report what you see.
+
+## Files (for the curious)
+- `000400000011C400/exefs/code.ips`: our code (hooks placed in free space of the game's program; no
+  game data).
+- `000400000011C400.txt`: the cheat that switches it on (it also writes the hooks into the field and
+  battle modules when they load).
