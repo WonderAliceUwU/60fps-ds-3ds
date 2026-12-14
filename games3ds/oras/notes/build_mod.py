@@ -21,7 +21,10 @@ MOTB and SEQ are DllBattle imports (read in field.st / battle_menu.st).
 The `bl`/`b` from a CRO to a cave in code.bin is PC-relative, so the mod relies on the CROs being
 mapped at 0x006F3000 (the cheat relied on it too, but checked the original word first).
 
-    .venv/bin/python games3ds/oras/notes/build_mod.py [--release] [--install <Azahar user dir>]
+    .venv/bin/python games3ds/oras/notes/build_mod.py [--v14] [--release] [--install <Azahar user dir>]
+
+--v14 builds the v1.4 port instead (patch60_14.py; v1.4 code.bin and CROs from out/oras14/, see
+port14.py) into out/oras14/mod/. Same title ID folder: Azahar applies the mod to the update's code.
 
 --release also writes games3ds/oras/release/ (code.ips + a cheat that applies the CRO hooks
 itself), the public download: no game files; and games3ds/oras/cheats.txt (Sin contornos + it).
@@ -35,14 +38,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "games3ds", "tools"))
-import patch60 as P  # noqa: E402
+V14 = "--v14" in sys.argv
+if V14:
+    import patch60_14 as P  # noqa: E402
+else:
+    import patch60 as P  # noqa: E402
 
 TID = "000400000011C400"
 ROM = os.path.join(ROOT, "roms", "Pokemon Omega Ruby.3ds")
-OUT = os.path.join(ROOT, "out", "oras", "mod")
+OUT = os.path.join(ROOT, "out", "oras14" if V14 else "oras", "mod")
+CODE_BIN = os.path.join(ROOT, "out", "oras14" if V14 else "oras", "code.bin")
+FLAG_CHEAT = "2%07X" % (P.FLAG - 0x08000000)  # byte write to the 60 Hz flag (D3 offset 0x08000000)
 CODE_BASE = 0x00100000
 CRO_BASE = 0x006F3000
-CROS = ("DllField.cro", "DllBattle.cro")
+CROS = tuple(P.GAP) if V14 else ("DllField.cro", "DllBattle.cro")
 # word hook -> CRO it belongs to (the other CRO has an unrelated import at that slot)
 WORD_HOOKS = {"MOTF": "DllField.cro", "MOTB": "DllBattle.cro", "SEQ": "DllBattle.cro"}
 THUNK = 0xE51FF004  # ldr pc, [pc, #-4]
@@ -93,20 +102,29 @@ def put(buf, off, orig, new, what):
 def build():
     import ctr
     caves, hooks = P.layout()
-    files, f = romfs_files(ROM)
     cros = {}
-    for name in CROS:
-        o, size = files["/" + name]
-        f.seek(o)
-        cros[name] = bytearray(f.read(size))
+    if V14:
+        for name in CROS:
+            cros[name] = bytearray(open(os.path.join(ROOT, "out", "oras14", "cro", name), "rb").read())
+    else:
+        files, f = romfs_files(ROM)
+        for name in CROS:
+            o, size = files["/" + name]
+            f.seek(o)
+            cros[name] = bytearray(f.read(size))
     orig = {n: bytes(b) for n, b in cros.items()}
 
-    code_path = os.path.join(ROOT, "out", "oras", "code.bin")
-    if not os.path.exists(code_path):
+    code_path = CODE_BIN
+    if not os.path.exists(code_path) and not V14:
         ctr.code(ROM, code_path)
     code = bytearray(open(code_path, "rb").read())
+    gaps = getattr(P, "GAP", {})
     for a, w in caves.items():
-        put(code, a - CODE_BASE, 0, w, f"cave {a:08X}")
+        cro = next((c for c, (lo, hi) in gaps.items() if lo <= a < hi), None)
+        if cro:  # v1.4: cave in the padding after the CRO's own text segment
+            put(cros[cro], a - P.BASE[cro], 0, w, f"cave {a:08X}")
+        else:
+            put(code, a - CODE_BASE, 0, w, f"cave {a:08X}")
 
     report = []
     for name, (addr, o, new) in hooks.items():
@@ -117,6 +135,10 @@ def build():
             word = P.branch(0xEA000000, at, new)  # new = cave address
             put(cros[cro], at - CRO_BASE, THUNK, word, name)
             report.append(f"{name:6s} {cro} thunk {at:08X} -> b {new:08X}")
+        elif V14 and P.cro_of(name):
+            cro = P.cro_of(name)
+            put(cros[cro], addr - P.BASE[cro], o, new, name)
+            report.append(f"{name:6s} {cro} {addr:08X}")
         elif P.CRO_LO <= addr < P.CRO_HI:
             hits = [c for c in CROS if len(cros[c]) >= addr - CRO_BASE + 4 and
                     struct.unpack_from("<I", orig[c], addr - CRO_BASE)[0] == o]
@@ -148,14 +170,19 @@ def build():
 
 
 def enabler_cheat(hooks):
-    """60 Hz forced while a patched field CRO (DUR hook) or battle CRO (MOTB thunk) is loaded."""
+    """60 Hz forced while a patched field CRO (DUR hook) or battle CRO (MOTB thunk) is loaded.
+    v1.4 also: ENABLE = 1 (0 while R is held) for the VBL hook, which forces 60 Hz in the other
+    covered scenes (heartbeat, see patch60_14.VBL_SRC)."""
     dur_addr, _, dur_new = hooks["DUR"]
     motb_at = hooks["MOTB"][0] - 4
     motb_new = P.branch(0xEA000000, motb_at, hooks["MOTB"][2])
     lines = [f"[{ENABLER_NAME}]"]
     for addr, word in ((dur_addr, dur_new), (motb_at, motb_new)):
-        lines += [f"5{addr:07X} {word:08X}", "D3000000 08000000", "20C650C1 00000000",
-                  "DD000000 00000100", "20C650C1 00000001", "D2000000 00000000"]
+        lines += [f"5{addr:07X} {word:08X}", "D3000000 08000000", f"{FLAG_CHEAT} 00000000",
+                  "DD000000 00000100", f"{FLAG_CHEAT} 00000001", "D2000000 00000000"]
+    if hasattr(P, "ENABLE"):
+        lines += ["D3000000 00000000", f"{P.ENABLE:08X} 00000001", "DD000000 00000100",
+                  f"{P.ENABLE:08X} 00000000", "D2000000 00000000"]
     return "\n".join(lines) + "\n"
 
 
@@ -174,8 +201,8 @@ def release_cheat(hooks):
     dur_addr, _, dur_new = hooks["DUR"]
     motb_addr, _, motb_new = hooks["MOTB"]
     for addr, word in ((dur_addr, dur_new), (motb_addr, motb_new)):
-        lines += [f"5{addr:07X} {word:08X}", "D3000000 08000000", "20C650C1 00000000",
-                  "DD000000 00000100", "20C650C1 00000001", "D2000000 00000000"]
+        lines += [f"5{addr:07X} {word:08X}", "D3000000 08000000", f"{FLAG_CHEAT} 00000000",
+                  "DD000000 00000100", f"{FLAG_CHEAT} 00000001", "D2000000 00000000"]
     return "\n".join(lines) + "\n"
 
 
@@ -209,7 +236,7 @@ if __name__ == "__main__":
     ips = os.path.join(OUT, TID, "exefs", "code.ips")
     print(f"code.ips {os.path.getsize(ips)} bytes; {len(report)} hooks")
     print(enabler, end="")
-    if "--release" in sys.argv:
+    if "--release" in sys.argv and not V14:
         print("release:", release())
     if "--install" in sys.argv:
         print("installed to", install(sys.argv[sys.argv.index("--install") + 1]))

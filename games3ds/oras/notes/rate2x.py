@@ -23,9 +23,23 @@ def child(state, mode, frames, keys, out):
     sys.path[:0] = [os.path.join(ROOT, "games3ds", "tools"), HERE]
     from emu3ds import Emu3DS
     from heap import Heap
-    emu = Emu3DS(os.path.join(ROOT, "roms", "Pokemon Omega Ruby.3ds"))
-    emu.run(1)
-    emu.load_state(state)
+    flag = FLAG
+    if os.environ.get("V14"):  # v1.4: emu14 + patch60_14 (BASES="DllSequence.cro=0x6F3000,...")
+        import emu14
+        import patch60_14
+        from ab14 import apply14
+        flag = patch60_14.FLAG
+        emu = emu14.new_emu14()
+        emu.run(1)
+        emu.load_state(state)
+        if mode == "patch":
+            b = dict(x.split("=") for x in os.environ.get("BASES", "").split(",") if x)
+            print("hooks:", ",".join(apply14(emu, bases={k: int(v, 16) for k, v in b.items()})[0]))
+        mode = mode + "14"
+    else:
+        emu = Emu3DS(os.path.join(ROOT, "roms", "Pokemon Omega Ruby.3ds"))
+        emu.run(1)
+        emu.load_state(state)
     if mode == "patch":
         from patch60 import apply
         names = os.environ.get("PATCH_NAMES")
@@ -35,8 +49,8 @@ def child(state, mode, frames, keys, out):
     n = np.zeros(prev.size, np.int32)
     s = np.zeros(prev.size, np.float64)
     for _ in range(frames):
-        if mode == "patch":
-            emu.write(FLAG, 0, 1)
+        if mode.startswith("patch"):
+            emu.write(flag, 0, 1)
         emu.step(None if keys == "-" else keys)
         cur = h.snap()
         ch = cur != prev

@@ -515,7 +515,8 @@ def _safe_read(addr: int, n: int) -> Optional[bytes]:
 def _find_page_table(rom: str) -> int:
     page = _code_page(rom)
     found = []
-    for h in list(_scan(page, 0x1000)):
+    # match the page's first 0x400 bytes only: a mod may patch code further into the first page
+    for h in list(_scan(page[:0x400], 0x1000)):
         second = _safe_read(h + 0x1000, 0x1000)
         for slot in list(_scan(struct.pack("<Q", h), 8)):
             pt = slot - 8 * 0x100

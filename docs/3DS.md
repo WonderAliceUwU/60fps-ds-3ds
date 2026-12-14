@@ -42,7 +42,8 @@ emu.screenshot("out/oras/shot.png")            # 400x480: top screen above botto
 - **RAM access.** The core's `retro_get_memory_data`/`retro_get_memory_size` return NULL/0 and
   `retro_cheat_set` is an empty function, so neither works. Instead `emu3ds` finds the emulator's own
   page table (`Memory::PageTable::pointers`: 2^20 host pointers, one per 4 KiB guest page) by scanning
-  the process: it finds the host copy of code.bin's first page (guest 0x00100000), then the 8-byte slot
+  the process: it finds the host copy of code.bin's first page (guest 0x00100000; only its first 0x400
+  bytes are matched, so a mod that patches code later in that page still works), then the 8-byte slot
   pointing at it, and checks the neighbours. Takes ~4 s once (cached; redone after `load_state`).
   Every mapped guest virtual address works: code 0x001xxxxx, heap 0x08xxxxxx, linear heap. The GDB
   stub was not needed.

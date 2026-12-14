@@ -31,6 +31,163 @@ User data on the Retroid:
   early, sparkles, slow walk, walking slightly fast). Bench: `out/oras14/bench/save` boots v1.4 +
   mod (Emu3DS needs the v1.4 first code page, see community_patch.md). Do not publish their files;
   credit them if any of their code ideas are used.
+- **2026-12-13: step (1) done in code: our patch ported to v1.4** (`notes/patch60_14.py`, same
+  HOOKS and cave sources with v1.4 addresses). `notes/port14.py` finds every hook by a masked
+  instruction window (B/BL imm and pc-relative literal offsets masked) that must be unique in the
+  v1.4 binary; repeated code (3 TransVec::Start variants) is matched by rank, import thunks through a
+  caller's `bl`. All 38 sites found with the original word intact (only MOTC/LSRV2 differ, they are
+  `bl`s). Shifts are NOT constant inside a CRO (DllBattle -0xB3C..+0x278, DllField +0x64..+0xA8).
+  Cave constants (`CONST` in patch60_14.py): SYS 0x08C69094, VBlank counter 0x08C3FEA4, motion
+  Update 0x3BFCBC, Move3DModel vtable 0x7FAC30 (read at runtime), etc. Caves 4-byte aligned fill
+  0x579810..0x579FF8 of v1.4's 0x7F0-byte text padding (8 bytes left: new caves need another
+  place). `build_mod.py --v14` writes `out/oras14/mod/` (code.ips + DllField/DllBattle + enabler with
+  flag `20C690A1`). v1.4 CROs: `port14.py --extract <update .app>` -> `out/oras14/cro/` (the bench's
+  installed update `.app` is a decrypted NCCH). Bench: `notes/emu14.py` (v1.4 Emu3DS),
+  `notes/boot14.py` (clean boot, no mod: `out/oras14/orig/save`), `notes/ab14.py` (orig vs
+  patch60_14 in RAM).
+  **Bench result (field14.st, v1.4 no mod, Route 101):** all 24 field/code.bin hooks written, engine
+  at 60 Hz, player X (same address as v1.0, 0x0824A864) moves 18 units per 14 VBlanks walking and
+  31.5 per 14 running in both original and patch = same speed as the original.
+  Slow walk (`notes/t_slowwalk14.py`, circle pad 0.4/0.5/0.7): X speed and walk-anim frames per
+  VBlank equal to the original (0.5085/0.5000, 1.1217/1.1217, 2.4339/2.4339), so WSTEP works on
+  v1.4 (Schlemmes' patch does not handle slow walk). Move3DModel vtable 0x7FAC30 confirmed (player
+  0x08299554, 223 curves, as in v1.0); no sparkle models (< 64 curves) near field14.st, so STEP's
+  sparkle path is checked by code only (Littleroot: Retroid test).
+  **Battle** (`states/battle14.st`: wild Zigzagoon Lv2 vs Shroomish Lv39; field14.st DOWN*600,
+  then `notes/encounter14.py <state> <out> LEFT,RIGHT "LEFT*48"` in the tall grass; the grass is
+  south-west of field14.st, not north (ledges)). `notes/t_battle14.py`: intro up to the command
+  menu 330 VBlanks original vs 325 patch; one attack -> "fainted" -> EXP -> back to the field
+  follows the same script: field back at VBlank 1656 original vs 1639 patch (the 600-VBlank
+  wait + inputs included; ~950 VBlanks of battle, 1.8% shorter, like v1.0's 866/871): no early end.
+  30 hooks in battle (14 code.bin + 16 DllBattle). Bench bug fixed in `ab14.apply14`: a word hook
+  must check the linked word, not the thunk instruction (all thunks share it: MOTF had been
+  written into a DllBattle thunk). The mod (file-based) was never affected.
+  **Installed on the Retroid 2026-12-13** (player's request): `load/mods/000400000011C400/` =
+  `out/oras14/mod` (exefs/code.ips + romfs/DllField.cro, DllBattle.cro); cheats file = "Sin
+  contornos v1.4" (as it was) + the v1.4 enabler (`*citra_enabled`). Schlemmes' mod and the
+  previous cheats file backed up in a local backup (oras-retroid-20261213-schlemmes) to restore it.
+  **Next:** (a) player report on the Retroid (walking, slow walk, Littleroot sparkles, battles,
+  Poke Ball send-out; intro/cutscenes stay at 30 with ours); (b) step (2), the merge. Cave space is
+  the first problem for (2).
+- **2026-12-14: step (2) started (merge with Schlemmes' ideas), part 1 = infrastructure + Poke
+  Ball throw.** Their files are decoded only locally (BPS decoder in a scratchpad; nothing of
+  theirs in the repo); each idea is reimplemented in `notes/patch60_14.py` with our GATE (so R = 30
+  and per-scene gating still hold). Done and measured:
+  - **Cave space:** every CRO has zero padding between the end of its text and its rodata
+    (page aligned, inside the CRO's executable code region; they use it too). `patch60_14.GAP`:
+    caves of DllField/DllBattle hooks now live in their own CRO (DllField 0x7E3498..0x7E4000,
+    DllBattle 0x7CAD3C..0x7CB000; overflow falls back to code.bin, fine for the 0x6F3000 CROs).
+    code.bin text padding: 0x5A0 of 0x7F0 used, DllBattle gap 0x2A8 of 0x2C4, DllField 0x178 of
+    0xB68. Gaps of the other CROs (file offsets): DllSequence 0x14714..0x15000, DllSangoIntro
+    0x7028..0x8000, DllTitle 0x1D680..0x1E000, DllSkyTrip 0xCC94..0xD000, Staffroll
+    0x59F0..0x6000, DendouDemo 0x3D20..0x4000, ShinkaDemo 0x3CC8..0x4000 (CRO header: segment
+    table at 0xC8). Free RAM: the page tail after code.bin's BSS (0x6AE620..0x6AF000).
+  - **Heartbeat enabler (VBL, written, no scene uses it yet):** per-VBlank hook on the main loop's
+    `bl FrameSystem_Run` (0x106860): while HB (0x6AEF00, VBlank count stored by a covered scene's
+    per-update code) is < 8 VBlanks old, ENABLE (0x6AEF04, set by a new enabler-cheat block, 0
+    while R) and the game asked for 30, it forces 60 Hz; it restores 30 when the heartbeat stops.
+    This is how scenes without DllField/DllBattle (intro, cutscenes, credits...) will get 60 Hz.
+  - **Poke Ball throw / send-out (their best-looking part):** ours ran the battle view tasks on
+    even VBlanks (TASK), i.e. 30 fps cadence. Now the throw (0x775354), appearance (0x777818) and
+    scale-up (0x771C1C) tasks run every VBlank and their counters are doubled when boosted
+    (THROW1-3, APP1-5 = their constants; APPEAR dropped since TVEC now doubles that dur). Their
+    caller-side doublings of 0x7500E8/0x7503F0/0x75004C/0x7546C4 were skipped: those reach
+    TransVec::Start, already doubled by TVEC. `notes/tasklog14.py` (battle14.st) task spans in
+    VBlanks, original / patch: throw 224/217, appearance 100/99, scale-up 58/59, delay 58/59.
+    Battle intro to the command menu (`t_battle14.py`): 330 original, 322 patch (325 before).
+    THROW1-3 are not reached in this wild battle (checked: no change in spans): untested paths.
+    Field walk unchanged (`ab14.py`, 18 units per 14 VBlanks in both).
+  - `build_mod.py --v14` builds (46 hooks, code.ips 2080 bytes, caves inside the CRO files, enabler
+    with the ENABLE block). **Not installed on the Retroid** (it runs the 2026-12-13 port).
+  - New bench tools: `notes/tasklog14.py` (battle task spans, `--patch`, env EXCL / TASKX),
+    `notes/bootnew14.py` (no-save boot to the new-game intro; `out/oras14/nosave/save`).
+  **Next (part 2): intro + cutscenes = DllSequence**, then the small modules, then the code.bin
+  techniques. What is known:
+  - In the new-game truck intro (VBlank ~2000 of `bootnew14.py`) DllSequence is at 0x6F3000 and
+    DllSangoIntro at 0x718000. The DllSequence player update (file 0x13F64..0x140A0) keeps a frame
+    counter at [[seq+0xC]+0x2D8] (+r9 per update, clamped at 0x1407C..0x14090) and walks its
+    command list (seq+0x20; cmd start +0x18, end +0x1C; vfuncs +0x20 start, +0x2C per update,
+    +0x24 end, +0x28 past end). This update is the heartbeat spot. DllSangoIntro reads the same
+    counter at file 0x11BC, 0x1B8C, 0x1C0C, 0x2964, 0x2DD4, 0x2E0C, 0x2E88 (they halve the read
+    when scaling), plus 0xB50 `asr #4`->#5 and 0x1C8C `mov r1,#92`->#184.
+  - Their DllSequence design is a **doubled timeline**: the counter runs every VBlank, code.bin's
+    SeqSys parse (hook 0x3C54B4) doubles every sequence's length and command start/end in place,
+    int->float time conversions are x0.5 (file 0x8CAC, 0xAFD8, 0xDD88, 0xE808, 0xE950, 0xFE88,
+    0x101F8), `end = start + dur` doubled (0x8D84, 0xB0E4, 0xE8A8, 0xEA44, 0xFF18, 0x10298), an
+    original x2 skipped (0x56D8, 0xB880), (end-start)/2 (0x1568), two constants -> 0.5 (0xABDC,
+    0x1175C), and at 0x13FC4/0x14030 an odd-half-frame rule plus a camera-cut detector.
+    **Decide first:** their SeqSys doubling is global, so battle sequences are doubled too, while
+    our SEQ/VDLY run battle SeqSys on even VBlanks. Either double only for DllSequence's loads or
+    switch battle to doubled timelines too (then SEQ goes, and their DllBattle seq-command
+    halvings at 0x773560, 0x7735FC, 0x7746C8, 0x76B580, 0x779D54 come in).
+- **2026-12-14: part 2 (intro = DllSequence + DllSangoIntro): new-game truck intro done on the
+  bench.** In `patch60_14.py`: SQLOOP (player update: full step on even VBlanks, half step = only
+  the per-update vfuncs with local time -0.5 on odd ones), SQT1-7 (the int->float time reads, -0.5
+  in the half step), SQS1/SQS2 (their 1.0 -> 0.5), MOTS (DllSequence's own import thunk to motion
+  Update at file 0x240, delta x0.5), IDIV (SangoIntro 0xB50 `asr #4` -> one more when boosted; dropped later, see below,
+  flags kept), IWAIT (0x1C8C 92 -> 184), and two fixes found this session:
+  - **The truck is a H3D skeletal animation** (frame = H3dAnimationSlot +0x28/+0x2C, evaluated by
+    0x56DA94 -> 0x4BC748 from 0x3990A4): H3D x0.5 applies in DllSequence scenes too (the
+    heartbeat exemption of H3D is gone). "H3D x0.5 hides the truck" was the camera, not the truck.
+  - **The camera runs on a second frame controller, FCTL** (0x2FDB6C: frame +0x38 += step +0x40,
+    wrapped by the func at +0x4C; only reached through vtables 0x5DB5A0/0x5DB8DC/0x5DBA28, caller
+    0x31C760). Chain: camera scene node 0x0828EA34 (local translation +0x78, view matrix +0x148
+    built at 0x300090 from 0x315FBC) <- anim binding 0x2E70A4 <- FCTL frame. Hook at 0x2FDB84:
+    step x0.5 when boosted. Not called in field14.st; in battle14.st one small anim (clamps at
+    2.0 by VBlank 288 in all modes).
+  The cutscene heartbeat is now **on by default** (`SEQ60=0` builds without it). Measured
+  (`NOA=1 t_intro14.py orig|patch <state> 600 50`, `notes/trk14.py`: truck node 0x08290B28
+  and camera 0x0828F5E0): truck and camera positions equal to the original at every 10-VBlank
+  checkpoint over 260 VBlanks; DllSequence counter equal (0x08251AF0); 60 Hz 50/50 VBlanks;
+  image diff 2-8 over 600 VBlanks of `intro14_2000.st` (truck scene + forest) and 7-10 over 600 of
+  `intro14_3000.st` (forest / Tropius / professor text). The text box leads by a constant 4
+  VBlanks from the first VBlanks after load_state (30->60 switch in the middle of a scene; bench
+  artifact, no drift). Regressions: field walk (`ab14.py field14.st RIGHT 84 0x0824A864 14`) 18
+  units per 14 VBlanks in both; battle intro to the command menu (`t_battle14.py`) 321 patch
+  (322 without FCTL) vs 330 original. `build_mod.py --v14`: 60 hooks, code.ips 2143 bytes, caves
+  code.bin 0x5D0/0x7F0, DllSequence gap 0x24C/0x8EC, SangoIntro 0x58/0xFD8. Not installed on the
+  Retroid, nothing committed. **Next:** the other DllSequence cutscenes (check each for FCTL /
+  H3D-driven parts and module-specific waits like IWAIT), then the small modules.
+- **2026-12-14 (same session, later): part 2 continued, new-game flow up to Littleroot.** Bench
+  states made from scratch with `bootnew14.py` + key scripts (not in git: `out/oras14/nb*/`):
+  `nb/named.st` (name entered), `nb2/n_250`, `n_1250`, `n_2250` (VBlanks after it: PokeNav scene in
+  the truck, doors-open scene, field inside the truck; the rest were deleted), `nb2/exit.st` (walking out: DllSequence +
+  DllBackGround + DllFieldDemo). New test `notes/t_event14.py orig|patch <state> "<keys>" <tag>`
+  records both screens per VBlank (emulates the enabler, late-applies hooks of CROs that load
+  anywhere) and `t_event14.py cmp <tag> [window]` prints the best-match offset and image diff every
+  10 VBlanks. `notes/cros14.py` lists loaded CROs (static CRS linked list). Added to `patch60_14.py`:
+  - **FCTL2** (0x4822D8, frame controller 3: frame +0x10 += step +0xC, vfunc +0x118 from the slot
+    loop 0x4823AC; leaf, so `b` and the cave ends it): step x0.5 only while the cutscene heartbeat
+    is fresh (battle already calls it at the original rate). PokeNav doors-open scene (`n_1250`)
+    matched after it (offset 0..-3, diff ~0.2; it ran ~2x before).
+  - **FADE** (0x11CCA4 in StartFade 0x11CC50, 11 code.bin callers; leaf, `b`): screen fade
+    duration x2 when boosted. The update (0x14C5B4) steps the count once per update, so every
+    field fade (warps, doors, truck exit) ran 2x before. Truck exit (`n_2250`,
+    "RIGHT*90,NONE*30,DOWN*60,NONE*400"): white fade original VBlank 86-177, before 77-123, now
+    same slope; the whole exit + Littleroot arrival matches (diff 0.0, constant 4-8 VBlank offset
+    from the walk start).
+  - **Dropped FDEMO and IDIV** (their 1.002 -> 0.501 at DllFieldDemo 0xA54 and `asr #4` -> #5 at
+    DllSangoIntro 0xB50): both are "BGM position / frame-rate request" times (imports 0x44F73C /
+    0x44F2AC); they compensate their own frame-rate request change, which we do not make. With
+    FDEMO the truck-exit demo ran 2x; IDIV made no difference on the intro states.
+  - Event CRO hooks from their patch, ported as gated caves (code-only unless noted): EIN1-3
+    (DllFieldEventEntranceIn), ENC (ContactEncount 30 -> 61), RPT (DllReport 0.1 -> 0.05), FISH1-4
+    (Fishing), TAKI (Takinobori). **Untested** (no states): EIN, ENC, FISH, TAKI.
+  - CROs that load anywhere (all GAP CROs except DllField/DllBattle, list `ANYWHERE`) use file
+    offsets with a virtual key base 0x40000000 + 0x100000 * index; `ab14.apply14(bases=...)` maps
+    them to the runtime base.
+  Known issue: save screen (`field14.st`, "NONE*10,X*2,NONE*40,DOWN*2,NONE*10,DOWN*2,NONE*20,A*2,
+  NONE*60", tag save) still leads by 5-11 VBlanks after the menu closes (fade-in and text); not
+  FADE, not RPT. Not covered: Staffroll, DendouDemo, SkyTrip (30 natively, untestable here);
+  Zukan and the title need nothing (DllField unloaded / only their always-60 needed it).
+  Regressions after all of it: field walk 18/14 both, battle intro 322 (orig 330), truck intro
+  equal to the original. `build_mod.py --v14`: 71 hooks, code.ips 2367 bytes, code.bin caves
+  0x668/0x7F0, 10 CROs in romfs. Nothing committed.
+  **Installed on the Retroid 2026-12-14** (player's request): `load/mods/000400000011C400/` =
+  `out/oras14/mod/000400000011C400` (code.ips + 10 CROs, checksums verified); cheats file = "Sin
+  contornos v1.4" (as it was) + this build's enabler (`*citra_enabled`). The 2026-12-13 port (mod +
+  cheats file) backed up in the local backup folder (oras-retroid-20261214-port14). Waiting for the
+  player's report.
 - **2026-12-11: delivered as an Azahar mod, not as the long cheat.** `notes/build_mod.py` turns
   `patch60.HOOKS` into `out/oras/mod/000400000011C400/` = `exefs/code.ips` (caves + code.bin hooks)
   + `romfs/DllField.cro` and `romfs/DllBattle.cro` (CRO hooks; LayeredFS; Azahar does not check the
@@ -74,6 +231,7 @@ User data on the Retroid:
   | `intro.st` | no save: Spanish chosen, start of the opening cinematic, flag 1 |
   | `continue.st` | downloaded save: Continue screen (English menus, save language) |
   | `field.st` | downloaded save: standing on Route 101, overworld, flag 1 |
+  | `field14.st` | **v1.4** (update, no mod; load with `notes/emu14.py`): Route 101 field, flag 1 |
   Helpers: `notes/drive.py <state|boot> <out> "<KEYS*frames,...>"` (state + screenshot),
   `notes/bench_smoke.py`.
 - 2026-12-09, first measurements (`notes/ab_60hz.py`: same state and keys, original vs flag forced
@@ -629,7 +787,59 @@ User data on the Retroid:
 | 0x0054EA14 | proj::motion SetFrame: curve entries of 16 bytes (+0 type 6/7 hermite keys with a byte frame list +0xC, else constant), interpolated between keys at fractional frames |
 | 0x005C3280 / 0x005DC790 | typeinfo / vtable of `nw::anim::AnimFrameController` (RTTI present: NW4C `nw::gfx`, `nw::lyt`, `nw::anim`, `nw::snd`) |
 
+## Memory map (v1.4 differences, see `notes/patch60_14.py` CONST/SITES)
+| v1.4 | v1.0 | What |
+|---|---|---|
+| 0x08C69094 | 0x08C650B4 | `sys` (flag `sys+0xD` = 0x08C690A1) |
+| 0x08C3FEA4 | 0x08C3BEB4 | VBlank counter (also +0x3CC, +0x798 as in v1.0) |
+| 0x0824A864 | same | player X |
+| 0x007FAC30 | 0x007FAC18 | vtable `field::mmodel::Move3DModel` |
+| 0x003BFCBC | 0x003BF9C4 | proj::motion character Update |
+| 0x0057980C | 0x00579604 | end of code.bin text (cave padding up to 0x57A000) |
+| 0x00106860 | 0x0010684C area | main loop `bl FrameSystem_Run` (0x108AD8), r0 = sys: VBL hook |
+| 0x006AE620..0x006AF000 | - | page tail after code.bin BSS: HB 0x6AEF00, ENABLE 0x6AEF04, FORCED 0x6AEF08 |
+| 0x003A7980 | 0x003A76F4 | battle view task runner `blx r2` (TASK) |
+| 0x00775354 / 0x00777818 / 0x00771C1C / 0x0076FCAC | 0x007775A0 (appearance) | DllBattle tasks: Poke Ball throw / appearance / scale-up (two interpolators +8/+0xC, done byte +0x18) / delay |
+| 0x007CA36C | 0x007C9C58 | DllBattle TransVec::Start (also 0x7CA64C, 0x7CA9E8); 0x7500E8, 0x7503F0, 0x75004C, 0x7546C4 reach it via 0x754554 |
+| CRO+0x13F64 | ? | DllSequence player update; frame counter [[seq+0xC]+0x2D8] (intro: 0x08251AF0, seq 0x0824FFB0) |
+| CRO+0x240 | ? | DllSequence import thunk `ldr pc,[pc,#-4]` to motion Update 0x3BFCBC (MOTS) |
+| CRO+0x7028..0x8000 | ? | DllSangoIntro cave gap; 0xB50 BGM time / rate `asr #4` (not patched), 0x1C8C wait 92 (IWAIT) |
+| 0x002FDB6C | ? | frame controller (FCTL): frame +0x38 += step +0x40, wrap func +0x4C; vtables 0x5DB5A0/0x5DB8DC/0x5DBA28; drives scene camera anims (new-game intro) |
+| 0x002E70A4 | ? | scene-node anim binding: evaluates anim objects (vfunc +0x18) and writes node local transforms (vfunc +0x14) |
+| 0x00315FBC / 0x00300090 | ? | scene camera update (view matrix at camera +0x148 from the parent node [+0xC] and the local matrix +0x8C) / view-matrix builder |
+| 0x003990A4 -> 0x0056DA94 -> 0x004BC748 | ? | H3D skeletal anims: per slot (type byte +0x14 == 1) frame +0x2C -> node curves (rotation +0x10, translation +0x14) |
+| 0x004822D4 / 0x004823AC | ? | frame controller 3 (FCTL2): frame +0x10 += step +0xC (leaf); slot loop calling it through vfunc +0x118 (PokeNav doors scene) |
+| 0x0011CC50 / 0x0014C5B4 | ? | StartFade(fade, from, to, dur r3, ...) (dur at +0xC, count +0x10, colours +0x14/+0x24/+0x34) / fade update (count +1 per update) |
+| 0x0044F73C / 0x0044F2AC | ? | BGM playback position / frame-rate request query (DllFieldDemo, DllSangoIntro demo times = position / (rate * C)) |
+| CRS+0x80 / +0x88 | ? | static CRS magic 'CRO0' / next in the loaded CRO list (loaded CROs: 'FIXD', name ptr +0x84) |
+
 ## Lessons
+- **Never hook a leaf function with `bl`** (it clobbers the live lr): the function's own `bx lr`
+  then jumps back into it (FCTL2 re-ran its add until the frame hit 2^24; StartFade popped twice
+  and the fade never started). Use `b` and let the cave run the rest of the function.
+- A community constant change next to a "BGM position" or "frame-rate request" query compensates
+  their request change (they ask for 60): with our forced-60 design it doubles time. Measure each
+  ported hook alone (env EXCL) before keeping it.
+- When a scene runs 2x with no 2x counter in the heaps, look at the brightness/colour curve of the
+  screen first: a linear ramp gives the duration, then a 3-point ramp search over memory finds
+  the counter (fade count 0x167120D4 here) and a watchpoint its writer.
+- **CRO padding is cave space.** Between a CRO's text end and its page-aligned rodata there is
+  zero padding inside the executable code region: caves there are PC-relative to their own
+  hooks (base-independent) and free code.bin's tiny text padding for code.bin hooks.
+- When porting a "run every update, double the counters" fix into our "gate the runner to even
+  VBlanks" scheme, every consumer of a doubled duration must leave the gate too (task 0x771C1C
+  updated interpolators that APP4 started with a doubled duration: 2x slow until exempted).
+  Task spans orig vs patch (`tasklog14.py`) show it at once.
+- Before copying a community caller-side duration doubling, follow the callee: if it reaches a
+  function we already scale (TransVec::Start / TVEC), doubling again gives 4x.
+- A cave source built from patch60 snippets (GATE, ODD) must go through `_port_src`: the raw v1.0
+  addresses read garbage on v1.4 (a whole bisect lost to it).
+- **Porting between builds: match masked instruction windows, never a constant offset.** v1.0 ->
+  v1.4 shifts change inside one CRO (DllBattle -0xB3C..+0x278) and even inside one code.bin range
+  (motion Update +0x2F8 where the table in community_patch.md says +0x28C). Mask B/BL imm24 and
+  pc-relative literal offsets; ambiguous windows of repeated code are matched by rank; import
+  thunks (identical runs) through a caller's `bl` (`notes/port14.py`). Heap/runtime constants
+  (sys, counters, vtables) are found in a v1.4 bench state by the same pattern as in v1.0.
 - Better approaches seen in Schlemmes' v1.4 patch (`notes/community_patch.md`), to port if we
   continue v1.0: (1) **cut-aware curve interpolation** in proj::motion SetFrame (v1.0 0x54EA14 /
   0x54EDCC) and the float-curve samplers: at a fractional frame sample n-1..n+2, snap to the integer
@@ -733,3 +943,19 @@ User data on the Retroid:
   answers "who calls this function" when the watchpoint's LR is stale.
 - Azahar's software renderer crashes on ORAS's opening cinematic (unchecked texture reads); the bench
   survives it only thanks to `swguard`. Heavy 3D scenes run at ~8 fps on the bench: work from states.
+- A CRO calls code.bin through its own import thunks (`ldr pc,[pc,#-4]` + address): a code.bin
+  hook placed on a callee's call sites misses every CRO. Scan each CRO for thunks to the hooked
+  function (MOTF/MOTB/MOTS) and hook the thunk itself with `b` (the cave ends in `ldr pc,=fn`).
+- Comparing cutscenes with periodic A presses is input-dependent: compare with no input (`NOA=1`),
+  find the real counter from the player's own update (`seqctr14.py`), and bisect hooks by image
+  diff at one VBlank in parallel processes (`EXCL=... TAG=x`).
+- **"Something disappears at 60 Hz" can be the camera, not the object.** In the truck intro, H3D
+  x0.5 seemed to hide the truck; tracking both positions every 10 VBlanks showed the truck exact
+  and the camera flying off at 2x. Track positions (`rate2x`-style scan, then 2-3 addresses vs the
+  original) before trusting screenshots: a camera and a target moving together look right in an
+  image diff even when both run 2x.
+- **Scan the 0x14000000 region too.** H3D/scene objects (anim frame controllers, scene nodes) live
+  outside the 0x08000000 heap; a frame-counter scan (`step 1.0 per update, 2x when forced`) over
+  0x14000000-0x1C000000 found the camera's FCTL frame in one run after the heap-only scan found
+  nothing. Then: watch the frame's writer, caller log `notes/lrlog14.py` (hook written before the
+  first `emu.step`, the JIT keeps old blocks), xref the function.
