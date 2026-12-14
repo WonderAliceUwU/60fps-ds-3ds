@@ -7,23 +7,27 @@ Game: **Inazuma Eleven 1-2-3** (3DS), title ID `00040000000BB800`. Emulator: Aza
 Android, Retroid Pocket Duo, New 3DS mode).
 
 ## What runs at 60
-All checked on a Retroid Pocket Duo.
+Checked on a Retroid Pocket Duo, except the items marked *(new)*, which were measured on the PC
+bench and are waiting for a check on the Retroid.
 
 **Inazuma Eleven 1**
 - **Overworld**: walking, followers, NPCs, dialogs, entering buildings, random encounters.
+- **Story scenes** *(new)*: scripted walks, fades and dialogs keep the original timing.
 - **Matches**: live play with the game logic really running at 60 (players, ball, clock and AI at
-  the original speed), duels, and the 3D special-move animations.
-- Still at 30: the pause menu, and the dialogs and scenes before a match or a duel.
+  the original speed), duels, the 3D special-move animations and the goal celebration.
+- **Menus**: the pause menu and its screens, the title screen and the game selector.
+- Still at 30: the dialogs and scenes before a match or a duel.
 
 **Inazuma Eleven 2**
-- **Overworld** and **matches**: same as IE1 (live play, duels, special moves).
-- Known issue: the celebration after a duel runs too fast.
-- Still at 30: menus other than the pause menu, and the dialogs and scenes before a match or a duel.
+- Everything listed for IE1.
+- **Before a match** *(new)*: the 3D flyover of the stadium. **Goals** *(new)*: the shot of the
+  ball going into the net.
+- Still at 30: the conversation and the panels before a match or a duel.
 
 **Inazuma Eleven 3**: not started, runs at the original 30 fps.
 
-Known differences everywhere: each special-move animation ends about 0.1 s early, and goal replays
-are shorter (1.5 s instead of 3 s).
+Known differences everywhere: goal replays are shorter (1.5 s instead of 3 s), and loading
+screens between maps are a little shorter, so a scene can start a fraction of a second earlier.
 
 ## Files
 - `00040000000BB800/exefs/code.ips`: the code patch (hooks only, no game data).
@@ -54,5 +58,5 @@ To uninstall, delete the `00040000000BB800` folder from the mods folder.
 
 ## Known issues
 - Work in progress: only the parts listed above run at 60.
-- Some story events on the field (for example, the team gathering at a door) end a bit early.
-- Special-move cutscenes are a few frames shorter than the original.
+- A clash between two special moves may look faster than the original (not investigated yet).
+- Dialog boxes open about 0.1 s faster than the original.
