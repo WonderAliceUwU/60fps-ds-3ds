@@ -2,22 +2,22 @@
   "name": "Inazuma Eleven 1-2-3",
   "gameid": "00040000000BB800",
   "status": "wip",
-  "completion": 60,
-  "summary": "IE1 and IE2 overworld, matches, duels and special-move cutscenes at a real 60 fps at the original speed; menus, pre-match dialogs and IE3 still at 30.",
+  "completion": 65,
+  "summary": "IE1 and IE2 overworld, story scenes, matches, duels, special-move cutscenes, menus, title screens and the game selector at a real 60 fps at the original speed; pre-match dialogs and IE3 still at 30.",
   "cheats": "games3ds/ie123/release/README.md",
   "cheats_label": "Azahar mod (patches)",
   "rows": [
     {
       "name": "Inazuma Eleven 1 (Inazuma Eleven 1-2-3)",
       "status": "wip",
-      "completion": 85,
-      "status_note": "Field, matches, duels and special moves at 60; pause menu and pre-match dialogs still 30"
+      "completion": 90,
+      "status_note": "Field, story scenes, matches, duels, special moves, menus and title screen at 60; pre-match dialogs still 30"
     },
     {
       "name": "Inazuma Eleven 2 (Inazuma Eleven 1-2-3)",
       "status": "wip",
-      "completion": 75,
-      "status_note": "Field, matches, duels and special moves at 60; the post-duel celebration runs too fast; menus and pre-match dialogs still 30"
+      "completion": 85,
+      "status_note": "Field, story scenes, matches, duels, special moves, menus, title screen and the pre-match stadium flyover at 60; pre-match dialogs still 30"
     },
     {
       "name": "Inazuma Eleven 3 (Inazuma Eleven 1-2-3)",
