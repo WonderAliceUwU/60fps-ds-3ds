@@ -10,6 +10,9 @@ M1, M1BASE = (open(_M1, "rb").read() if os.path.exists(_M1) else b""), 0xA89000
 if os.environ.get("CRO") == "2":   # IE2: ina_main2 as loaded (dumped from out/ie123/ie2_ko.st) at 0x9EC000
     _M1 = os.path.join(ROOT, "out", "ie123", "ina_main2.mem")
     M1, M1BASE = open(_M1, "rb").read(), 0x9EC000
+if os.environ.get("CRO") == "menu":   # hexagon game selector: ina_menu as loaded (dumped from states/ie2_menu.st) at 0xCA1000
+    _M1 = os.path.join(ROOT, "out", "ie123", "ina_menu.mem")
+    M1, M1BASE = open(_M1, "rb").read(), 0xCA1000
 
 
 def _src(a):

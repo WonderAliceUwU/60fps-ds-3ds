@@ -27,14 +27,20 @@ OUT = os.path.join(ROOT, "out", "ie123")
 # Which CRO: 1 = ina_main1 (default), 2 = ina_main2 (IE2). A second copy for IE2 is loaded with load(2), which
 # sets CRO_N before running this file (both can live in one process: patch60 uses IE1's, ie2_match IE2's).
 CRO_N = globals().get("CRO_N", int(os.environ.get("COMPACT_CRO", "1")))
-if CRO_N == 2:
+if CRO_N == 0:
+    # code.bin itself (session 11): not relocated, so the "file" and the "dump" are the same bytes
+    BASE, TLO, THI, _NAME = 0x100000, 0x100000, 0x258FB0, "code"
+elif CRO_N == 2:
     # ina_main2 (dumped from states/ie2_ko.st); data segment 0x8566068+0x3664 dumped to ina_main2_data.mem
     BASE, TLO, THI, _NAME = 0x9EC000, 0x9EC180, 0xBFD618, "ina_main2"
 else:
     BASE, TLO, THI, _NAME = 0xA89000, 0xA89180, 0xC20E9C, "ina_main1"
 NOP = 0xE320F000
-_M = open(os.path.join(OUT, _NAME + ".mem"), "rb").read()
-_F = open(os.path.join(OUT, _NAME + ".cro"), "rb").read()
+if CRO_N == 0:
+    _M = _F = open(os.path.join(OUT, "code.bin"), "rb").read()
+else:
+    _M = open(os.path.join(OUT, _NAME + ".mem"), "rb").read()
+    _F = open(os.path.join(OUT, _NAME + ".cro"), "rb").read()
 
 
 def load(n):
@@ -70,8 +76,19 @@ def ext_refs():
         sys.path.insert(0, HERE)
         import deadcode as D
         t = {}
-        D.branches(_M, BASE, TLO, THI, t)
         D.branches(D.C, 0x100000, 0x100000, 0x258FB0, t)
+        if CRO_N == 0:      # code.bin: branches from every CRO dump, pointers from every dump and data segment,
+            # static.crs exports (CROs import code.bin functions by name)
+            bufs = [D.C, D.D, D.rd("ina_main2_data.mem")]
+            for name, base in (("ina_main1.mem", 0xA89000), ("ina_main2.mem", 0x9EC000), ("ina_menu.mem", 0xCA1000)):
+                b = D.rd(name)
+                assert b, name + " missing"
+                D.branches(b, base, base, base + len(b) // 4 * 4, t)
+                bufs.append(b)
+            ptrs = {x & ~1 for b in bufs for x in D.words(b) if TLO <= x < THI} | D.static_exports()
+            _ext = (t, ptrs)
+            return _ext
+        D.branches(_M, BASE, TLO, THI, t)
         data = D.D if CRO_N == 1 else D.rd("ina_main2_data.mem")
         assert data, "data segment dump missing"
         ptrs = {x & ~1 for b in (D.C, _M, data) for x in D.words(b) if TLO <= x < THI}
@@ -251,7 +268,7 @@ def compact(lo, hi):
 
 
 def funcs():
-    if CRO_N == 2:   # no Ghidra export for ina_main2: regions start at each `push {..., lr}` (any split works:
+    if CRO_N in (0, 2):   # no Ghidra export for ina_main2: regions start at each `push {..., lr}` (any split works:
         # packed runs end in a terminator, and branches from outside a region into it are anchors)
         return [BASE + 4 * i for i in range((TLO - BASE) // 4, (THI - BASE) // 4) if (W[i] & 0x0FFF4000) == 0x092D4000]
     f = [int(l.split()[0], 16) for l in open(os.path.join(OUT, "ghidra_m1", "functions.tsv")).read().splitlines()[1:]]

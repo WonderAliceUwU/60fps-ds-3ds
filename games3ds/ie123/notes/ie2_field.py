@@ -33,6 +33,12 @@ WORDS = {
     0xA432B8: (0xC1A06000, 0xC1A060C0),  # field walk: movgt r6, r0  -> movgt r6, r0, asr #1
     0xA42A50: (0xE1560000, 0xE15600C0),  # second walk path, same cap
     0xA42A54: (0xC1A06000, 0xC1A060C0),
+    # Actor move check 0xAE3350: after a colliding (sliding) step, a step shorter than [field+0x14] counts as
+    # "stuck" (returns 4) and the scripted walk 0xA42A00 ends at once; 0xC8/0x5DC thresholds likewise. Steps are
+    # 1 instead of 2 at 60, so the measured step length is doubled before the compares (it is used for nothing
+    # else). Without it, event walkers whose first step slides stay where they were (session 12, slot 03).
+    0xAE34D8: (0xE35B0000, 0xE1A00080),  # cmp fp, #0  -> lsl r0, r0, #1   (r0 = step length from 0xAE3140)
+    0xAE34DC: (0xE320F000, 0xE35B0000),  # nop         -> cmp fp, #0
 }
 FIELD_HOOK = 0xA4366C                    # field update: [field+0x18E8] = delta > 0 ? 2 : 0
 FIELD_ORIG = 0xC3A00002

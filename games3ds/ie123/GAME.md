@@ -78,17 +78,38 @@ User data on the Retroid:
   in 120 VBlanks, position gap 0.3 px; duel phases within 1 VBlank, prompt at 60; Event3D at 60 and 7 VBlanks
   shorter (same exit drift as IE1). Cold boot of the built mod to an IE2 encounter: all 1897 ina_main2 words
   "mod", 1050 match updates at 60 Hz, 60/60 swaps. Not pushed, not committed. Details under "eighth session".
+  Session 9 (2026-12-13): **IE2 goal celebration fixed** (player report): end countdown of the states that share
+  the live branch now subtracts DEC, in IE2 and IE1. Details under "ninth session".
+  Session 10 (2026-12-13): **IE1 and IE2 menus at 60** (pause menu, its submenus, team/special-move/item/save...
+  screens): hook on the adventure screen-manager dispatcher with a whitelist of main-screen vtables; menu
+  animations already step by the engine delta. **Button auto-repeat made real-time** (it counted updates: 2x at 60).
+  Title screens, the hexagon game selector and the pre-match/pre-duel scenes are NOT done (analysis and hand-over
+  in "tenth session"). Mod built, cold boots checked. Not pushed, not committed.
+  Session 11 (2026-12-13): **hexagon game selector and IE1/IE2 title screens at 60** (HEX60 code.bin, TITLE60 in
+  patch60.py / ie2_match.py): bench 1:1 with the original timelines, 2x images/swaps; mod rebuilt, cold boots IE1
+  and IE2 checked (see "eleventh session"). Pre-match/pre-duel scenes mapped, left at 30 (nothing visible to gain in
+  the dialog; the panel/banner/buttons need a LIVE-style port: "eleventh session, part 2"). Not committed.
+  Session 12 (2026-12-14, player report after playing IE2 at 60): **story-event pacing fixed** (IE2 and IE1):
+  (1) event walkers whose first step slid along an obstacle were taken as "stuck" and their scripted walk ended at
+  once (the team stood still, then the script hid them: "too far apart", "team suddenly disappears"): the actor move
+  check compares a per-update step length, now doubled at 60 (IE2 0xAE34D8, IE1 0xB4D5C8); (2) the screen fader steps
+  once per update, so every fade in the field/story scenes ran 2x: FADE60 skips it on odd VBlanks while the engine
+  delta is 1 (hooks TFADE + AFADE in both games). IE2 pre-match stadium flyover now at 60 (CAM3D:
+  EVENT3D gate keyed on the camera anim), its conversation stays at 30; the special-move clash left open. Mod
+  built, cold-booted (IE1, IE2) and pushed to the Retroid; not committed. Details in "twelfth session".
 - **Next steps** (one per session):
   0. **User test on the Retroid, 2026-12-13** (mod pushed 2026-12-13 09:51: IE1 complete + IE2 matches):
      - IE2 matches look and play fine (live play, duels, special moves).
-     - **Bug, IE2: the celebration after a duel runs too fast** (probably a per-update counter of the
-       celebration/goal scene left at 60). State: `out/ie123/cst/ie2_celebration_mod60.cst` (Retroid slot 02),
-       just before a celebration. **It was saved with the 60 fps mod active**, so it carries the patched code
-       and patched RAM (FLAG, ACC...). Load it with the patched build, or re-reach the scene from it before
-       comparing with the original.
+     - **Bug, IE2: the celebration after a goal ran too fast. FIXED on the bench in session 9** (see "ninth
+       session"): state 0x2B shares the live branch and ends on a per-update countdown [proc+0x10]; now DEC.
+       State: `out/ie123/cst/ie2_celebration_mod60.cst` (Retroid slot 02), saved with the mod active (A/B method
+       in "ninth session"). Player check of the new build on the Retroid pending; IE1 got the same fix, unmeasured.
      - At 30 (not done yet, recorded for later):
        IE1 pause menu; IE1 and IE2 dialogs and scenes before a match or duel; IE2 menus other than the pause
        menu. **The IE2 pause menu already runs at 60** (unlike IE1's), which is a lead for the IE1 pause menu.
+       **Session 10**: IE1/IE2 menus done (player check pending). Still at 30: pre-match/pre-duel scenes, the IE1/IE2
+       title screens and the hexagon game selector (player asked for these two too, 2026-12-13). Next sessions,
+       one each, from the hand-over in "tenth session".
      **After session 8**: the player tries IE2 matches on the Retroid (live play feel, duels, special moves).
      Open in IE2: ball object not found for the A/B (`matchab.py` IE2 columns have no ball), IE2 clock 0x8593A88
      stays 0 in the "first goal" mini-match (no clock there, same in the original), walked +4 % vs IE1's ~1 %
@@ -104,6 +125,9 @@ User data on the Retroid:
      ~305 in the original but ~275 patched. Probably a script wait or fade counted in updates; no
      1-per-update counter was found in heap/bss/linear heap (check halfword fields of the script
      VM, or watch the NPC visibility flag). Story events on the field likely all have this.
+     **Session 12: it was the screen fader (one step per update, 2x at 60). With FADE60 the fade-out/in run at the
+     original pace (0x20 per 2 VBlanks in both) and the map images come 8-13 VBlanks early instead of 29 (input read
+     one VBlank earlier + the dialog close).**
   3. Matches, IE1: **live play done on the bench (session 4)**, not by rescaling (see "fourth
      session"). Left: (a) **user check on the Retroid** (smoothness of players/ball/camera, touch
      drag feel, duels); (b) duels, special-move cutscenes, kick-offs, throw-ins, goal scenes still
@@ -590,6 +614,241 @@ User data on the Retroid:
   - Note: the bench takes minutes per tool start when the word lists are not cached (now cached); a 0xFC/+0x30
     "state" that looked like 2x was another player's anim frame (0x20-byte entries), not a rate bug.
 
+- **2026-12-13, ninth session: IE2 goal celebration too fast (player report) fixed.**
+  - Scene: after a goal, the match process goes Event3D (state 0, the "GOAL 1-0" 3D scene) -> 1 -> 5 -> **0x2B**
+    (celebration, bottom screen) -> 5 -> 0x65 -> result screen. State 0x2B (like 0x23/0x29/0x3C) goes through the
+    live branch of 0xAA6200, so LIVE set FLAG and it ran at 60 Hz updates. It ends on a countdown **[proc+0x10]**
+    with `sub r0, r0, #1` per update in 0xB217DC (state dispatch: 0x23 -> 0xB21818, 0x29/0x2B -> 0xB219F0; the end
+    writes state 5 at 0xB21A40, found by a watchpoint on proc+0xC). Fix: both are DEC_SITES (`T_PR10A`/`T_PR10B`)
+    in ie2_match.py. IE1 has the same function at **0xB83048** (0xB83080, 0xB83234): same two DEC_SITES in patch60.
+  - A/B from the player's mod-on state (`ie2_celebration_mod60.cst`): "orig" = load, write back the original of
+    every word of the **old** word list (copy of `out/ie123/ie2_match.bench.json` taken before the edit), restore
+    mgr+0x11904/0x11908 from SCALE2, FLAG = 0; "mod" = the same, then `ie2_match.apply`. Script kept in the session
+    scratchpad only (pattern is short, rewrite it). Results (VBlanks): state 0x2B 74 orig / **73** fixed / 45
+    before the fix; new bottom images in it 38 / 65. Event3D part 200 vs 188 (the known exit drift, session 5).
+  - Cold boot of the rebuilt mod to an IE2 encounter: all 2148 ina_main2 words "mod", encounter after 1035
+    VBlanks, 994 match updates at 60 Hz; last 60 VBlanks 51 swaps (60 in session 8, the match had gone elsewhere
+    by then; not chased). IE1 cold boot (`"mash:A:3600,enc:20000,mash:A:2400,touch:160:217*8,-*400,mash:A:400,tap:50:220:600"`; without the
+    Empezar touch it stays on the field): every word "mod" incl. 0xB83080/0xB83234, encounter after 4937 VBlanks, 950
+    match updates at 60 Hz, 60/60 swaps.
+  - Not measured: IE1 celebration (no IE1 bench state near a goal) and state 0x23/0x3C (what they are is unknown:
+    probably kick-off/throw-in/half-time waits).
+
+- **2026-12-13, tenth session: IE1/IE2 menus at 60; auto-repeat real-time; title, hexagon and pre-match analysed.**
+  - **Why IE2's pause menu was at 60 and IE1's not.** The main loop (IE1 0xC1815C) calls, for each phase manager in
+    its list, `mgr->vt[0x1C](0 = main screen, 1 = sub screen)`. Managers seen: 0x8615F64 and 0x8615EEC (always) and
+    the phase manager: adventure 0x15646F20 (vt 0xC33FEC, dispatcher **0xB926BC**: runs [mgr+0x2C] main /
+    [mgr+0x30] sub screen, `vt+0x18` then `vt+0x1C`), play 0x15647EE0 (vt 0xC32B38) in matches, a title manager on
+    the title screen. In the field the sub screen is CSubAdventureScreen (the field: its FIELD hook sets FLAG); the
+    pause menu replaces it with CSubAdventureScreenCmdMenu and the field update stops, so FLAG runs out. In IE2 the
+    field keeps updating under the pause menu, so FIELD kept the gate open there. Full-screen menus (team change =
+    CMainMenuScreenCharaSelect, etc.) replace the main screen ([mgr+0x2C]) instead of CMainAdventureScreenMap.
+  - Class names: every screen class has a GetName stub `add r0, pc, #0; bx lr` followed by "iz1_C..."; the vtable
+    pointer in objects is the address of the GetName slot (literal pointing at the stub). Event3D's update is at
+    vt+0x1C (session 5 calls that slot "+0x1C" from 0xC33E84).
+  - **Fix (MENU60, `IE_MENU60=0` turns it off)**: HOOKS["ADV"] at the dispatcher entry (IE1 0xB926BC, IE2 0xB3624C,
+    same bytes; `cmp r1, #0` -> `b cave`, the cave repeats it and branches back): FLAG = 2 when the main screen's
+    vtable is in a table: CMainAdventureScreenMap (field, pause menu, submenus) and the CMainMenuScreen* classes
+    (ADV_VT1 in patch60.py, ADV_VT2 in ie2_match.py; wireless/tournament/movie screens left out). Story 3D scenes
+    and mini-games of the adventure phase are not listed and stay at 30 as before. Vtable slots in the CRO cannot be
+    patched: relocations rewrite them at load.
+  - Measured (`menucmp.py`, first VBlank of each image orig/patched; `period.py`):
+    | Scene | Result |
+    |---|---|
+    | IE1 pause menu open/close, submenu, Plantilla > Cambios, back (`walk.st`) | FLAG 2 every VBlank; slide/transition frames 1:1 (e.g. 275/275 ... 339/339 while scrolling the team list); each load after a press ends ~10 VBlanks sooner (top screen 41 vs 30, team screen 145 vs 135) |
+    | IE1 Supertécnicas screen (3D model idle, `ie1_team.st` + DOWN DOWN A) | period 80 VBlanks in both, 40 -> 80 distinct images: real 60 at the original speed |
+    | IE2 pause menu > Equipo (`ie2_f1.st`, save_ie2_1212) | FLAG 2, transitions 1:1, loads ~10 VBlanks sooner (88 vs 78) |
+    | Static menu screens | identical (the bottom-screen pixel (359,0) toggles on each swap: tools mask it) |
+    Loads finish sooner because the loaders advance once per main-loop pass (as Event3D, session 5); here the gate
+    is not held at 30 during loads (no loader-busy signal found yet). Candidate if the player notices: code.bin bss
+    0x2B4F04/0x2B4F58 count down by 4 per update during the IE1 pause-menu load.
+  - **Auto-repeat** (held D-pad/buttons): main loop IE1 0xC17EC8 / IE2 0xBF3034, a halfword per button
+    (IE1 0x8645578, IE2 0x85A2820), +1 per update, repeat bit (0x8609B8A / 0x8566472) when > 16, then 14: first
+    repeat 17 updates after the press, then every 4. At 60 it was 2x (17 and 4 VBlanks). Now: + engine delta capped
+    at 3 (`usat`), press sets it, repeat when > 33, back to 26 + delta (the loop's 0xFFFF mask is dropped to free a
+    word). Measured, holding DOWN: original repeats at VBlank 3, 37, 45, 53...; patched 2, 36, 44, 52... (IE1 pause
+    menu and IE2 field, input read one VBlank earlier). At 30 with load hitches (IE1 title) 69 vs 71: the cap keeps a
+    long load from firing a repeat at once (without it: an extra repeat 10 VBlanks after the press). Affects every
+    scene (matches too), in the real-time direction.
+  - **Not done, hand-over** (each a session of its own):
+    - **Pre-match / pre-duel scenes** (IE1 `enc.st`: main CMainPlayScreenEventDummy; `match0.st`: CMainPlayScreen +
+      CSubPlayScreenActionMini "Condición para ganar / Empezar"). They belong to the play manager and the match
+      process: with the gate forced open (`menucmp.py --force`) `enc.st` still draws a new image every 2 VBlanks
+      at the original speed (offset ~11 VBlanks from the shorter load): the match logic outside live play/duels
+      runs once per 2 passes, so FLAG alone gives nothing. Needs the LIVE60 treatment per match-process state (the
+      event-script states before kick-off and before a duel): run them every VBlank with DEC on their per-update
+      counters, like session 9's T_PR10A/B. Map the states first (state byte per VBlank, Lessons).
+    - **Title screens** (IE1 `ie1_title.st`, save_ie2_1212, New 3DS): title manager (instance 0x15662520) uses the
+      generic dispatcher 0xAC6360 (same bytes as 0xB926BC; IE2 0xA2F0B0), shared by the play manager and others,
+      so a whitelist cave there must check the title screen vtables. Forced gate: the logo intro runs 2x (orig
+      images 58, 116, 150, 210, 316 -> 49, 78, 95, 125, 171), menu cursor responses are 1:1. So the title needs
+      the logo sequence's per-update counter found (`menuscan.py`) and DEC-ed, or the gate opened only after the
+      logo intro.
+    - **Hexagon game selector** (`ina_menu.cro`, maps at 0x00CA1000, 0x1A000 bytes, `states/ie2_menu.st`): forced
+      gate = exactly 2x (patched VBlank f shows original 2f). Fixed-step, no delta in its loop found; per-update
+      counters 0x08126600, 0x08126B70 (+1 per update) are written from code.bin (debug-core watch: blocks at
+      0x1084FC and 0x169E94). Needs its own map: what drives the hexagon/logo animation, then halve per-update
+      steps while a menu-specific FLAG setter keeps the gate open.
+  - Bench note: `hook.assemble` runs the assembler in a subprocess; once the core is loaded, every fork takes
+    seconds (huge mapped address space), so computing `patch60.patches()` after `make_emu` took minutes and looked
+    like a hang (high system time). Compute patch words first (new tools do).
+  - Cold boots of the built mod (`modboot.py`): IE1 `"mash:A:3600,-*60,X*3,-*120,A*3,-*60,A*3,-*200"` (field, pause
+    menu, Plantilla > Cambios): all 2630 words "mod", last 60 VBlanks 60 swaps, FLAG 2. IE2 (`--ie2`, the documented
+    script to the field + `"-*60,X*3,-*100,A*3,-*80,A*3,-*150"`, ends on the Equipo screen): all 2819 ina_main2
+    words "mod", 60 swaps in 60 VBlanks, FLAG 2. Not pushed, not committed: player check on the Retroid pending
+    (menus, holding a direction in menus and on the field, loading feel).
+
+- **2026-12-13, eleventh session: hexagon game selector (ina_menu.cro) at 60.**
+  - Map: the menu runs from the code.bin scene update **0x1763DC** (only the hexagon menu runs it; called through
+    ina_menu's vt+0x24 0xCADC9C): [vt+0x50] (ina_menu per-state code), the code.bin **script VM 0x21BB48** (the menu
+    logic: wait counter [ctx+0x25C] and script variables count updates, e.g. command 0x161340 "var += n"), 0x108374
+    (counter 0x08126600), the **layout animation step 0x1633AC** (two lists [mgr+0x154]/[mgr+0x158], each entry
+    0x1B1818 with dt in s0 = constant 1.0: frame += dt / [0x2A2738 = 60.0] * 60) and 0x14DD40. None of these run in
+    the IE1/IE2 field, menus, matches or the IE1 title (LR logs).
+  - Input: the script sees presses as edges made by the input task 0x15D2A0 -> 0x1BB3EC (current 0x2DD1AC vs previous
+    0x2DD8D4; trigger words 0x2DD1B4/B8/C4/C8). With the script on every other update, presses were lost.
+  - Fix (HEX60, `IE_HEX60=0` = off, code.bin only): 0x1633AC rewritten in place as one loop over both lists, dt from
+    HSTEP (FLAG+0x24): 1.0 when the script ran this update, 0.5 otherwise; the freed words of the rewrite hold the
+    HEX cave, called from the scene update in place of `ldr r0,[r8]` before the script VM call (scene 0x1763DC packed
+    with compact.py, new code.bin mode COMPACT_CRO=0; the VM call made `blne`). The cave: FLAG == 2 at entry means
+    the gate did not run (the game itself is at 60 while it loads, frame mode 0x402): script every update, dt 1.0,
+    no input skip; otherwise HPAR (FLAG+0x20) alternates, the script runs on HPAR 1, and HNEXT (FLAG+0x28) = 1 after
+    a script update makes the next update skip the input read (input cave in the freed tail of the packed scene,
+    hook 0x15D2B4 `bl 0x1BB3EC`; the skip is consumed). FLAG = 2. code.bin's first page 0x100000-0x100FFF must not
+    be patched: emu3ds finds the page table by it (an earlier input cave in the packed boot function 0x1005A4 broke
+    `modboot`). (Session 12: emu3ds now matches only the page's first 0x400 bytes, so states saved with that early
+    build load; keep caves out of 0x100000-0x1003FF.)
+  - Bench (`menucmp.py ie2_menu.st --game 0`, save_ie2_1212): idle 300 VBlanks: every original top image at the same
+    VBlank (patched 1 earlier), 60 vs 30 new images/s, the logo switch in step; D-pad (RIGHT/RIGHT/DOWN/LEFT): every
+    original bottom image at the same VBlank (26/26 ... 264/264), 66 vs 34 images; touch IE2 twice: same up to the
+    selection (148/148), the game's first image at 375 vs 377 (the load-time fix above; before it 448 vs 379).
+  - Cold boot (`modboot.py "mash:A:1100,-*100,mash:A:1500" --ie2`): boots, hexagon 60 swaps / 60 HPAR flips per 60
+    VBlanks, all 195 HEX words in memory, IE2 field reached, 2819 ina_main2 words "mod".
+  - **Retroid**: holds an EARLIER HEX60 build (pushed on request ~20:10, code.ips 710 bytes: input cave in the
+    packed boot function, slow game load after the selector; never cold-booted). The final build (HEX60 + TITLE60,
+    code.ips 1315 bytes) passed both cold boots (end of part 2) but the Retroid was not connected: push it with
+    `build_mod.py --push` before the player tests.
+- **2026-12-13, eleventh session, part 2: IE1 and IE2 title screens at 60** (TITLE60, `IE_TITLE60=0` = off).
+  - IE1: title manager 0x15662520 (ie1_title.st), main screen [mgr+0x2C] iz1_CMainTitleScreenInit (vtable 0xC3359C):
+    state byte +0xC (0-3 intro, 4 idle menu, 5 fade-out after a choice, then the next screen), idle countdown to the
+    attract demo [screen+0x28] (-1 per update in state 4, 0xB13B2C). Generic phase dispatcher 0xAC6360 (r1 = 0 main
+    screen, 1 sub screen), fader method 0xAC6310 -> 0xB53B74 per screen per update. Logo layout list 0xB04ED4 steps
+    with a constant dt 1.0 (literal 0xB04EFC).
+    Fix: HOOKS TITLE (0xAC6360, main-screen call): title screen and state != 5 -> HPAR flips (1 at 30), FLAG = 2;
+    TDT (0xB04EFC): dt 0.5 when DELTA is 1; TFADE (0xAC6320): on HPAR 0 updates with the title open, skip the fader
+    step and undo the state-4 countdown (once: the method runs per screen). State 5 (per-update fade-out) stays at 30.
+  - IE2: same objects, other code (only the dispatcher 0xA2F0B0 matches). Main screen iz2_CMainTitleScreenInit
+    (vtable 0xC164AC), but the logo/sparkle sequence is timed by the SUB screen (0x15653190 in ie2_title.st: frame
+    counter +0x1C, sub-state +0x20, step +0x1E that waits on the fader 0x085A27E8 + 8 * screen, 0xAEA7E0 per update)
+    and the logo manager (main screen iz2_CMainLogoScreenDCBmp 0xC161B8) keeps updating under the title. Fix
+    (ie2_match.py): TITLE (0xA2F0B0): main call as IE1 plus the countdown undo; sub screen and logo-manager calls
+    return 0 on HPAR 0 updates; TFADE (0xA2F070, `bl 0xAEA7E0` in 0xA2F060): fader skipped on HPAR 0 updates while
+    the title or logo screen is the main screen. The generic layout step 0x163F38 is not involved (dt 0.5 there
+    changed nothing).
+  - Bench (`menucmp.py`, save_ie2_1212): IE1 `ie1_title.st` idle + `DOWN/DOWN/UP/A` on Continuar: every original top
+    image 1-2 VBlanks earlier (shorter load: 58/57, 116/114 ... 302/301, 311/310), bottom 146/144 (cursor), 294/293
+    (A), 321/320; 60 vs 30 swaps; demo countdown identical (899/869/.../749 at 60-VBlank marks). IE2 `ie2_title.st`
+    idle 400 VBlanks + A, DOWN, A: every image at the original VBlank minus 1-2 (106/105 ... 400/399; after A
+    306/304, 330/329, 368/369, 412/411, 440/440); 59-60 vs 30 swaps. Before the sub-screen/fader fix the IE2 logo
+    sequence ran up to 2x (222/163, 264/184).
+  - Cold boots of the final build: IE1 `"mash:A:3600,-*60,X*3,-*120,A*3,-*60,A*3,-*200"`: every word "mod", 60 swaps,
+    FLAG 2; IE2 `--ie2 "mash:A:1100,-*100,mash:A:1500,-*60,X*3,-*100,A*3,-*80,A*3,-*150"` (passes the hexagon and
+    the IE2 title, ends on Equipo): 3734 ina_main2 words "mod", 59 swaps, FLAG 2.
+  - Open: IE1 bottom fade-in at the start of the title (3 images at 57/58/59 vs 58/60/62) is still 2x (not the
+    0xB53B74 fader; cosmetic, 6 VBlanks).
+  - **Pre-match / pre-duel scenes (IE1 `enc.st`, `match0.st`), mapped, left at 30.** Play manager 0x15647EE0,
+    update 0xAEFC28 -> generic dispatcher (call at 0xAEFC30). enc.st phases (VBlanks, A at 200): 1-222 main
+    CMainPlayScreenEventDummy (0xC34AE8), no sub screen = the field dialog; 222 sub CSubPlayScreenPlayerIntro; 234
+    main CMainPlayScreen (0xC34F04, then 0xC346BC) = "Condicion para ganar" panel sliding in (top) and the DUELO
+    banner (bottom); 256 sub CSubPlayScreenActionMini = Escapar/Empezar/Menu (match0.st). With the gate forced open:
+    the dialog keeps the original VBlanks (offset of the shorter load) but gives no new image (static field, text in
+    steps), the panel slides 2x (top 308..338 every 2 VBlanks -> 266..281 every VBlank), the ActionMini buttons'
+    pulse (6 images, the only moving part of match0.st) has period 14 instead of 28 (`period.py match0.st --force`).
+    The current build already keeps all of it at the original timing (enc.st: every image at the original VBlank
+    minus the load offset; match0.st: period 28 = 28). PRE60 (`IE_PRE60=1`, off by default) opens the gate for the
+    dialog only: 60 swaps, not one more image, and it would also open it in dialogs during a match (the match
+    process DEC/steps follow FLAG), so it stays off. Making the panel/banner/buttons smooth needs their per-update
+    steps found (menuscan on enc.st 262-340: 0x149BE638, 0x0861306C, 0x086121B2/0x086124A4 +1 runs; the layout
+    step 0x171860's dt literal 0x171888 is not it) and halved under a gate setter for CMainPlayScreen: a session of
+    its own, IE2 after IE1.
+
+- **2026-12-14, twelfth session: story-event pacing (player report after playing IE2 at 60 on the Retroid).**
+  - Player states (Retroid slots 01-03, saved with the 2026-12-13 20:07 build, mod on): copies in `out/ie123/cst/`
+    `ie2_1214_0{1,2,3}.cst`; clean bench states made with the new `notes/cst2st.py` (any build: compares code.bin
+    text/rodata with `out/ie123/code.bin` and ina_main2 with a dump of a clean state, writes the originals back: 116 +
+    2818 words differed = mod on): `ie2_s01.st` (pre-match formation screen of a mini-match), `ie2_s02.st` (team at the
+    Deerfield statue terminal, dialog), `ie2_s03.st` (Inazuma Caravan, dialog before arriving at Parliament),
+    `ie2_s03b.st` (= s03 + mash A 600: bus fade-out, Parliament pan), `ie2_s03c.st` (= s03b + 440: Parliament square,
+    the team about to walk in). That 20:07 build had a cave in code.bin's first page, which broke emu3ds' page-table
+    search: emu3ds now matches only the first 0x400 bytes of the page.
+  - New tools: `abshot.py <state> "<script>" v1,v2,.. [--game 1|2] [--old] [--tag t]` original | patched screenshots
+    at the same VBlanks (out/ie123/abshot/); `abdump.py <state> "<script>" lo-hi,... --tag t` per-VBlank memory dumps
+    of both builds into numpy (`abdump.load(tag)`), for position/flag timelines.
+  - **Bug 1, walkers stuck (slot 03 "the team should be further ahead, they talk from too far apart"; slot 02 "the
+    team suddenly disappears"; followers lagging).** IE2 field actors: 24 entries of 0xD4 at 0x149C63D0 in s03c
+    (+0x2C mode, +0x2D state: 1 wait, 2 walk (0xA42A00), 3, 4; +0x30 target, +0x84 position x/y/z fx32, +0x78 previous,
+    +0xA0 speed, +0xA4 flags (0x08/0x10 set = hidden/frozen by the script, 0xA43A68 sets, 0xAE9620 clears), +0x5C id).
+    Per-actor update loop 0xA43654 (field, delta): steps [field+0x18E8] (FIELD hook = 1). The script starts a walk at
+    0xA42844 (state 2, target, speed); 0xA42A00 moves by speed * steps through the move check **0xAE3350**: when the
+    step collides/slides (0xA3D23C nonzero, or actor +0xB9 bit 1) the step length (0xAE3140) is compared with
+    [field+0x14] (shorter = "stuck", returns 4), 0xC8 and 0x5DC. Half-length steps at 60 fell under the threshold, the
+    walk returned "done" on its first update (watch: state 2 at 0xA42870 then 0 at 0xAE31D0 in the same VBlank) and
+    the script went on (next dialog, then flags 0x18 = hidden). Fix: `lsl r0, r0, #1` after the length (IE2
+    0xAE34D8/DC in ie2_field.py, IE1 0xB4D5C8/CC in patch60 WORDS, found by the same 6-word pattern). Bench s03c: every
+    walker now walks (actor 0: 22528 -> 14432, 704 per 8 VBlanks in both builds, ends within 88-146 units of the
+    original); s02: the team walks off screen as in the original (before: stood still until ~1100, then vanished).
+  - **Bug 2, fades 2x.** The screen fader (IE2 0xAEA7E0, state 0x085A27E8 + 8 * screen; IE1 0xB53B74, 0x08645540)
+    steps once per update; called from the base phase manager's method (IE2 0xA2F060 / IE1 0xAC6310, hook TFADE from
+    session 11) and from the adventure manager's copy (IE2 0xB36028 -> call 0xB36038, IE1 0xB924A4 -> 0xB924B4).
+    FADE60 (`IE_FADE60=0` = off): both calls skip the step on odd VBlank counts (0x2B3AFC) while the engine delta is 1;
+    the title keeps its HPAR rule. IE1 TFADE's non-title path branches into the AFADE cave (no room for a bigger
+    TFADE: `layout()` now substitutes `@@<HOOK>@@` with an earlier hook's cave address). Bench: IE2 bus fade-out
+    (s03b) black at VBlank 21 in both (before 11), IE1 `loaded.st` clubhouse fade 0x20 per 2 VBlanks in both, map
+    images 8-13 VBlanks early instead of 29. Still shorter: the black hold during map loads (loaders advance per
+    main-loop pass, as in sessions 5/10): IE2 s03b reaches the Parliament pan 39 VBlanks early (48 before).
+  - **IE2 pre-match (player item 2): stadium flyover done, conversation left at 30.** `ie2_s01.st` is the formation
+    screen; after B a short pitch shot, then "Saca el lapiz tactil" (passed by touching the bottom screen), then the
+    flyover. `ie2_pre.st` = `ie2_s01.st` + `-*10,B*3,-*150,touch:160:120*4` (original build): main screen EventDummy,
+    then **iz2_CMainPlayScreenEvent3D** (vtable 0xC16E8C) from VBlank 34 to 525 = the 3D stadium flyover (three camera
+    segments), then EventDummy again with the conversation over a still pitch image (bottom screen, from 530). Match
+    process 0x15656858 stays state 0 sub 0xD throughout.
+    - Cause: the flyover runs in the same Event3D update 0xB2F82C as the special moves, but binds no anim entry, so
+      the EVENT3D gate (anim entry 0 speed) never opened. `menucmp --force` showed the camera paced by the delta
+      (conversation 518 vs 530 with everything forced, the 12 early = loading).
+    - Fix **CAM3D** (`ie2_match.py`, `IE_CAM3D=0` = old rule): the rewrite reads the camera anim player
+      [0x08566268] (r4 at that point; object 0x149C60A0): gate open while +0x1E4 (speed) != 0 and +0x1EC == 0.
+      +0x1D8 segment index, +0x1DC current frame, +0x1E0 end frame, +0x1EC set at each segment end (flyover 203, 359,
+      515; special move 311/314-326). Without the +0x1EC test the special move ran its tail (camera still playing
+      after the character anim) at 60 and returned to live play 19 VBlanks early (with taps during the cutscene).
+    - Measured `menucmp.py ie2_pre.st "-*700" --game 2`: top 236 images original, 469 patched, all 236 shared, each
+      1 VBlank early; 30 vs 60 new top images per second over 60-480; the conversation's first image at 530 in both.
+      Special move `duelab.py ie2_duel.st 420 "60-65:touch:50:220;150-155:touch:50:220"`: Event3D 179-338 vs
+      178-337 (160 VBlanks both), live play 348 vs 347, 45 vs 78 new top images. Taps during the cutscene (240, 330)
+      change its end in both builds (original 353, patched 339 new rule / 357 old rule): input-dependent, not pacing.
+    - **Goal shot** (player report after the push: "the goal shot with only the ball going in runs at 30"): same
+      Event3D screen, also camera-only. `ie2_goal.st` (= `cst2st.py ie2_celebration_mod60.cst --match`, starts inside
+      it): camera segment 2 (end 0x3E000) plays VBlank 1-23 with no anim entry, +0x1EC set 23-35, then the "GOAL"
+      anim (entry 0 + camera, 72-188), then state 1 -> 5 -> 0x2B celebration. `menucmp.py ie2_goal.st "-*300" --game 2`:
+      CAM3D on 32 vs 19 new top images in the first 60 VBlanks (old rule 19 vs 19, i.e. 30), all 78 originals shared,
+      then +2 VBlanks late (old rule -1..-4); celebration bottom images 212/214, 256/256. Covered by the pushed build;
+      the start of the shot is not in the state (the player's state was saved inside it).
+    - The conversation after the flyover (EventDummy, text over a still image) stays at 30: only the text typing
+      would gain, and the text printer steps per update. Same for IE1's pre-match (session 11).
+  - **Special-move vs special-move clash looks accelerated (player item 3): open**, no state. Likely another
+    per-update step in the match-process state that shows the two names colliding (find it with `duelab.py`-style
+    state listing + `menuscan.py` once a state exists).
+  - Regressions (bench): IE2 field walk (`ie2field.st`, RIGHT 60 then UP 60): 12504 vs 12520 right, 17575 vs 17448 up
+    (+0.7 %), end positions within 32 units; IE1 and IE2 field 60/60 new images walking; IE1 pause menu (`walk.st` X, A)
+    and IE2 pause menu (`ie2field.st`): every image in the original order, 1-9 VBlanks early (shorter loads; the IE1 top
+    screen now 41/37, 47/39 instead of 41/30); IE1 title idle 330 and IE2 title idle 400 (save_ie2_1212): all images
+    shared, constant -4 VBlanks (no drift).
+  - Cold boots of the built mod (code.ips 1315 bytes, scripts of session 11): IE1 every word "mod" (incl. 0xB4D5C8/CC,
+    TFADE 0xAC6320, AFADE 0xB924B4), 60 swaps / 60 VBlanks, FLAG 2; IE2 (`--ie2`, through the hexagon and the title to
+    the Equipo screen) all 3659 ina_main2 words "mod", 59 swaps, FLAG 2.
+  - **Pushed** (after CAM3D, rebuilt: code.ips 1315 bytes; IE2 cold boot again all 3659 words "mod", 59 swaps, FLAG 2;
+    IE1 code unchanged since its cold boot). The player re-checks slot 02/03 style scenes (team walks,
+    fades), followers, and walking along walls. Not committed.
+
 ## States (`states/`, not in git, cheats off)
 | State | Where |
 |---|---|
@@ -599,6 +858,12 @@ User data on the Retroid:
 | `zeus_ko.st`, `zeus_play.st` | New 3DS: from `.09.cst`, extra-time kick-off / just started |
 | `duel1.st`, `duel2.st` | New 3DS: duel Axel vs Ares (command prompt) |
 | `ie2field.st` | Old 3DS: IE2 (Ventisca) field, Raimon's entrance, from `menu.st` + the player's IE2 save |
+| `ie1_menu.st`, `ie1_team.st` | Old 3DS (from `walk.st`): IE1 pause menu open / Plantilla submenu open (session 10) |
+| `ie1_title.st` | New 3DS, save `save_ie2_1212`: IE1 title screen just after START (logo intro, menu) |
+| `ie2_title.st` | New 3DS, save `save_ie2_1212`: IE2 title logo intro (from `ie2_menu.st`: touch IE2 twice, START x3; session 11) |
+| `ie2_s01.st`, `ie2_s02.st`, `ie2_s03.st`, `ie2_s03b.st`, `ie2_s03c.st` | New 3DS, from the player's Retroid states of 2026-12-14 (`cst2st.py`): IE2 mini-match formation screen / statue terminal event / caravan event and its Parliament part (session 12) |
+| `ie2_pre.st` (`ie2_s01b.st` = the same + 600, scratch) | New 3DS: IE2 pre-match right after the stylus prompt, stadium flyover from VBlank 34 (session 12) |
+| `ie2_goal.st` | New 3DS: IE2 goal scene (Event3D) near the end of the ball-into-goal shot, then GOAL anim and celebration (from `ie2_celebration_mod60.cst`, session 12) |
 | `ie2_menu.st`, `ie2_ko.st`, `ie2_duel.st` | New 3DS, save `save_ie2_1212` (IE_SAVEDIR): hexagon menu / IE2 encounter live play after kick-off / live play then duel + special-move cutscene (see "seventh session, part 2") |
 
 Code patches on the bench: `notes/patchpace.py <state> <n> <keys> 0xADDR=0xWORD [--old] [--shot tag]`
@@ -632,11 +897,43 @@ writes them right after load_state (before the JIT compiles them).
   VBlanks, new images) original vs patched; `statedur.py <state> <frames>` player-state episodes both builds;
   `port2.py [radius]` (env FUZZY=1) IE1 match sites -> ina_main2 by instruction pattern.
 - IE2 matches (session 8): `ie2_match.py` (patch), `IE_GAME=2` for matchab/live/duelab, `modboot.py --ie2`.
+- Menus (session 10): `menucmp.py <state> "<KEYS*n,...>" [--game 0|1|2] [--force] [--old] [--tag t]` first VBlank of
+  each image original vs patched + best original frame for each patched frame (`--force` holds the gate open to
+  see how an unpatched scene would pace); `period.py <state> <n>` period of a looping animation both builds;
+  `menuscan.py <state> "<keys>" <from> <to>` per-update counters in a window; `lrlog.py <state> <func> <n> "<keys>"
+  [reg]` LR/register logger with the cave assembled before the core starts. `IE_MENU60=0` = build without menus.
+- Session 12: `cst2st.py <in.cst> <out.st>` clean bench state from a Retroid state saved with any mod build;
+  `abshot.py` original | patched screenshots at the same VBlanks; `abdump.py` per-VBlank memory dumps of both builds.
 - `pace.py <state> <n>` per-frame change pattern of both screens; `force.py` same with a word
   forced; `diff12.py dump|cmp` snapshots of bss + heap + linear heap; `watch.py` debug-core
   watchpoint; `fpsobj.py` cSysFPS dump.
 
 ## Lessons
+- A scripted walk that "never starts" at 60 is not a timer: dump the actor table of both builds (`abdump.py`), watch
+  the actor's state byte, and follow the first divergent branch (debug-core read/write trace of the actor, both builds,
+  same update). Here a per-update step length was compared with a fixed "stuck" threshold.
+- A cutscene with no character anim (camera-only flyover) can share a screen with gated cutscenes: key the gate on
+  the camera anim player (speed and its "segment ended" flag), not on the character anim entries. Check a cutscene
+  with and without taps during it: taps can change when it ends in both builds.
+- Any fixed threshold on a per-update distance (stuck/slide checks, "moved less than X") breaks when steps are halved:
+  scale the measured value, not the threshold literal, so both builds compare the same real-time quantity.
+- Screen faders that step once per update are shared by every scene: a parity skip (odd VBlank while delta is 1) at
+  each call site fixes all 60 Hz scenes at once. Check every caller (`refs.py`): each phase manager has its own copy.
+- A scene whose logic is a script VM: gate the VM to the 30 Hz updates (DEC-style) and halve only the animation dt;
+  then skip the input read on the skipped updates, or presses that start on them are lost (edges per read).
+- "Which code runs this screen?": every scene is a screen object under a phase manager; read the managers the main
+  loop dispatches (log r0 at the dispatch), then [mgr+0x2C]/[mgr+0x30] and name their vtables through the GetName
+  stubs. A cave on the manager's dispatcher with a vtable whitelist opens the gate for a whole family of screens.
+- CRO vtable slots are rewritten by the relocations at load: hook the function entry (`b cave`, the cave repeats
+  the moved instruction and branches back), never the slot.
+- Static screens look animated in pace counts: the bottom screen's pixel (359,0) toggles on every buffer swap. Mask
+  it before counting new images or looking for animation periods.
+- Count-per-update input code (auto-repeat) is easy to miss: hold a direction in a menu and compare repeat VBlanks.
+  Making a counter real-time (+ delta, thresholds doubled) needs a cap on delta, or one load hitch fires it.
+- Compute patch words (anything that calls `hook.assemble`) before creating the emulator: forking with the core
+  loaded is extremely slow.
+- A scene that "runs too fast" after a gate change: first list the state sequence of both builds (state byte per
+  VBlank), then watch the state byte's write in the original: the writer sits right after the per-update countdown.
 - Porting between the IE CROs: once one function pair is known, struct offsets often shift by a constant (IE2
   mgr = IE1 + 0x40 around +0xB40): grep the known IE2 function for the shifted offsets before scanning RAM.
 - A scan of "per-player words that change" can land in the next player's entry when sub-structs are packed
@@ -696,5 +993,11 @@ writes them right after load_state (before the JIT compiles them).
   decision function: skipping the decision itself leaves the request pending and the player re-asks next update.
 - Compare AI or RNG activity only before the two builds' matches diverge (cumulative counts per 30 VBlanks
   from the same state); totals over 20 s are dominated by divergence (possessions, stoppages).
+- A screen whose timing waits on a per-update fader or a sub screen (IE2 title: sub-screen keyframes, the screen
+  fader 0xAEA7E0) is not fixed by halving dt in the main screen: find what the visible step WAITS on (the state
+  machine's poll, e.g. `vt+0x5C` -> fader busy byte) and skip that per-update step on every other 60 Hz update.
+- A method called once per screen (r1 = 0/1) runs twice per update: a counter undo there must check the screen index.
+- Before porting a scene, check it has something to gain: `menucmp --force` new images per 60 VBlanks and
+  `period.py --force`; a static dialog at 60 adds swaps but no image.
 - `until ! pgrep -f name` in a background shell matches its own command line and never ends: wait on a
   file (`until [ -s out ]`) or `pgrep -f "Python.*name"`.

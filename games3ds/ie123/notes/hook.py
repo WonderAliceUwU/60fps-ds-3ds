@@ -44,7 +44,7 @@ def callers(emu, func, extra="", reg=None):
     cave = assemble(PAD, f"""
         ldr ip, =0x{BUF:X}
         push {{r0, r1}}
-        {f"mov r1, {reg}" if reg else ""}
+        {(f"vmov r1, {reg}" if reg.startswith("s") else f"mov r1, {reg}") if reg else ""}
         ldr r0, [ip]
         add r0, r0, #1
         and r0, r0, #63

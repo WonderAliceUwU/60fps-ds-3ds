@@ -466,6 +466,10 @@ DEC_SITES = {
     "T_M572": (0xB378A4, 0xE2411001, "", "sub r1, r1, ip"),
     # 0xA97xxx dribble: phase counter (0..15, acts below 7) steps once per update
     "T_DRIB": (0xA975FC, 0xE2800001, "", "add r0, r0, ip"),
+    # 0xB83048 (states sharing the live branch, so at 60 too): end countdown [proc+0x10] of state 0x23 and of
+    # 0x29/0x2B (goal celebration). Found in IE2 first (player report: celebration too fast), same code here.
+    "T_PR10A": (0xB83080, 0xE2400001, "", "sub r0, r0, ip"),
+    "T_PR10B": (0xB83234, 0xE2400001, "", "sub r0, r0, ip"),
 }
 # per-update decisions with a random roll: name: (call site, original `bl` word, function). On updates
 # without DEC the call is skipped and returns 0 (= "no action now", the path the original takes when
@@ -545,12 +549,334 @@ if MATCH60:
     HOOKS.update(MATCH_HOOKS)
     ENTRIES.update(MATCH_ENTRIES)
 
+# IE1 adventure phase (field, map, pause menu and every menu screen opened from it) at 60 (session 10, MENU60):
+# the main loop dispatches each phase's screen manager (vt+0x1C, r1 = 0 main / 1 sub screen); the adventure
+# manager's dispatcher 0xB926BC runs [mgr+0x2C]/[mgr+0x30] (CMainAdventureScreenMap + CSubAdventureScreen in the
+# field, CSubAdventureScreenCmdMenu in the pause menu, the menu screens behind it). In matches another manager
+# runs instead. Measured (menucmp.py): menu animations step by the engine delta, so the gate alone is right.
+# The cave opens the gate only while the main screen [mgr+0x2C] is one of ADV_VT1.
+MENU60 = os.environ.get("IE_MENU60", "1") == "1"
+# main screens (vtables = address of the GetName slot) during which the adventure phase runs at 60: the field
+# map (field, pause menu, submenus) and the menu screens opened from it. Not listed (stay at 30 as before):
+# story 3D scenes (CMainAdventureScreenEvent3D), mini-games, wireless/tournament screens.
+ADV_VT1 = [
+    0xC34044,                                   # CMainAdventureScreenMap
+    0xC32E04, 0xC32F10, 0xC33398, 0xC3384C,     # MenuScreen Item, Shop, Equip, Binder
+    0xC338C4, 0xC3393C, 0xC33D70, 0xC340BC,     # Emblem, Tokkun, Uniform, Waza_den
+    0xC344A4, 0xC34530, 0xC345A8, 0xC34D9C,     # EnterName, Formation, GlobalMap, CharaSelect
+    0xC34E14, 0xC34E8C, 0xC354A8, 0xC35AF8,     # EmblemCheck, ReplaceUnit, SpecialCommand, TokkunCharaSelect
+    0xC35DC8,                                   # Waza_denCharaSelect
+    0xC32E7C, 0xC35310, 0xC35634, 0xC356DC, 0xC35770,   # Save (and the vtables that share its GetName)
+]
+if MENU60:
+    HOOKS["ADV"] = (0xB926BC, 0xE3510000, "b", f"""
+        ldr r2, [r0, #0x2C]             @ main screen (r2, r3, ip are free here)
+        cmp r2, #0
+        beq done
+        ldr r2, [r2]                    @ its vtable
+        adr ip, table
+    next:
+        ldr r3, [ip], #4
+        cmp r3, #0
+        beq done
+        cmp r3, r2
+        bne next
+        ldr ip, =0x{FLAG:X}
+        mov r2, #2
+        str r2, [ip]
+    done:
+        cmp r1, #0                      @ moved instruction
+        b 0xB926C0
+    table:
+        .word {", ".join(f"0x{v:X}" for v in ADV_VT1)}, 0
+        .ltorg""")
+
+# IE1 title screen (session 11, TITLE60, `IE_TITLE60=0` = off): the title manager's dispatcher 0xAC6360 (same
+# bytes as the adventure one, shared by every manager that uses the generic class) opens the gate while the main
+# screen is CMainTitleScreenInit (logo intro + Nueva partida/Continuar/Conexion menu). Its logo/menu layouts step by a
+# constant dt 1.0 per update in the sub screen's layout list (0xB04ED4: `vldrne s16, =1.0` at 0xB04EFC): TDT gives
+# dt 0.5 when the engine delta is 1. State 5 (fade-out after a choice, per-update fader) stays at 30. The idle countdown to the attract demo ([screen+0x28] in state 4, -1 per update
+# at 0xB13B2C) gets +1 back on every other 60 Hz update (HPAR parity, the hexagon menu's word: never both at once).
+TITLE60 = os.environ.get("IE_TITLE60", "1") == "1"
+# Screen fader real-time at 60 (session 12, `IE_FADE60=0` = off): the fader 0xB53B74 steps once per update, so every
+# fade (field events, story scene changes) ran 2x where the gate is open. TFADE (below) and AFADE (the adventure
+# manager's copy of the method, 0xB924A4) skip it on odd VBlank counts while the engine delta is 1.
+FADE60 = os.environ.get("IE_FADE60", "1") == "1"
+VT_TITLE1 = 0xC3359C            # iz1_CMainTitleScreenInit
+if FADE60:
+    # defined before TFADE: TFADE's non-title path branches into this cave (@@AFADE@@)
+    HOOKS["AFADE"] = (0xB924B4, 0xEBFF05AE, "bl", f"""
+        ldr ip, =0x{DELTA:X}
+        ldr r1, [ip]
+        cmp r1, #1
+        bne fade
+        ldr ip, =0x002B3AFC             @ VBlank count
+        ldr r1, [ip]
+        tst r1, #1
+        bxne lr
+    fade:
+        b 0xB53B74
+        .ltorg""")
+
+if TITLE60:
+    HOOKS["TITLE"] = (0xAC6360, 0xE3510000, "b", f"""
+        cmp r1, #0
+        bne done                        @ only on the main-screen call (r1 = 0), once per update
+        ldr r2, [r0, #0x2C]
+        cmp r2, #0
+        beq done
+        ldr r3, [r2]
+        ldr ip, =0x{VT_TITLE1:X}
+        cmp r3, ip
+        bne done
+        ldrb r3, [r2, #0xC]             @ title state
+        cmp r3, #5                      @ fade-out to the next screen: per-update fader, stays at 30
+        beq done
+        ldr ip, =0x{FLAG:X}
+        ldr r1, [ip]
+        cmp r1, #1                      @ the last frame went through the gate at 60
+        ldr r1, [ip, #0x20]
+        eoreq r1, r1, #1
+        movne r1, #1
+        str r1, [ip, #0x20]             @ HPAR: 0 on every other update at 60 (TFADE)
+    open:
+        mov r3, #2
+        str r3, [ip]
+        mov r1, #0                      @ main-screen call
+    done:
+        cmp r1, #0                      @ moved instruction
+        b 0xAC6364
+        .ltorg""")
+    # Screen fader step 0xB53B74 (one step per update), called from the base phase manager's method 0xAC6310
+    # (main loop, after the dispatcher): skipped on every other update while the title has the gate open.
+    # Screen fader step 0xB53B74 (one step per update), called from the base phase manager's method 0xAC6310
+    # (main loop, after the dispatcher): skipped on every other update (HPAR 0) while the title has the gate open.
+    # The same updates undo the idle countdown to the attract demo ([screen+0x28] in state 4, -1 per update; it
+    # leaves state 4 on the update it reaches 0).
+    HOOKS["TFADE"] = (0xAC6320, 0xEB023613, "bl", f"""
+        ldr ip, =0x{FLAG:X}
+        ldr r1, [ip]
+        cmp r1, #2
+        bne go
+        ldr r1, [r4, #0x2C]
+        cmp r1, #0
+        beq go
+        ldr r2, [r1]
+        ldr r3, =0x{VT_TITLE1:X}
+        cmp r2, r3
+        bne go
+        ldr r2, [ip, #0x20]
+        cmp r2, #0
+        bne fade                        @ title: HPAR alone decides
+        ldrb r2, [r1, #0xC]
+        cmp r2, #4
+        cmpeq r5, #0                    @ called once per screen (r5): undo once
+        ldreq r2, [r1, #0x28]
+        addeq r2, r2, #1
+        streq r2, [r1, #0x28]
+        bx lr
+    go:
+        {"b @@AFADE@@" if FADE60 else ""}
+    fade:
+        b 0xB53B74
+        .ltorg""")
+    HOOKS["TDT"] = (0xB04EFC, 0x1D9F8AB0, "blne", f"""
+        ldr ip, =0x{DELTA:X}
+        ldr ip, [ip]
+        cmp ip, #1
+        vldreq s16, half
+        vldrne s16, one
+        movs ip, #1                     @ back to NE (called only on NE, the caller branches on it next)
+        bx lr
+    one:
+        .word 0x3F800000
+    half:
+        .word 0x3F000000
+        .ltorg""")
+
+# IE1 play-phase dialogs (session 11, PRE60, off by default, `IE_PRE60=1` = on): the field dialog before a match or a duel runs
+# with the play manager's main screen iz1_CMainPlayScreenEventDummy (vtable 0xC34AE8) and no sub screen; its text
+# and field paces by the engine delta (gate forced open on enc.st: every bottom image at the original VBlank). The
+# play manager's update 0xAEFC28 calls the generic dispatcher at 0xAEFC30: the gate opens there for that screen.
+# What follows (CMainPlayScreen + CSubPlayScreenPlayerIntro: the "Condicion para ganar" panel, the DUELO banner,
+# then CSubPlayScreenActionMini) steps per update (2x with the gate open) and stays at 30.
+# OFF by default: on enc.st it gives 60 swaps but not one new image (static field, text revealed in steps), and
+# it would open the gate in dialogs during a match too (match process DEC/steps follow FLAG), untested there.
+PRE60 = os.environ.get("IE_PRE60", "0") == "1"
+VT_EVDUMMY1 = 0xC34AE8
+if PRE60:
+    HOOKS["PRE"] = (0xAEFC30, 0xEBFF59CA, "bl", f"""
+        cmp r1, #0
+        bne 0xAC6360
+        ldr r2, [r0, #0x2C]
+        ldr r3, [r0, #0x30]
+        cmp r2, #0
+        cmpne r3, #0
+        bne 0xAC6360                    @ a sub screen: not the dialog
+        cmp r2, #0
+        beq 0xAC6360
+        ldr r2, [r2]
+        ldr r3, =0x{VT_EVDUMMY1:X}
+        cmp r2, r3
+        bne 0xAC6360
+        ldr ip, =0x{FLAG:X}
+        mov r2, #2
+        str r2, [ip]
+        b 0xAC6360
+        .ltorg""")
+
+
 # plain word patches: address: (original, new)
 WORDS = {
     0xC18BE4: (0x8A00003D, 0xEA00003D),  # ina_main1 main loop: allow delta = 1
     0xAD87FC: (0xE1560000, 0xE15600C0),  # field walk: cmp r6, r0       -> cmp r6, r0, asr #1
     0xAD8800: (0xC1A06000, 0xC1A060C0),  # field walk: movgt r6, r0     -> movgt r6, r0, asr #1
+    # Actor move check (IE2 0xAE3350, here 0xB4D440..): a colliding (sliding) step shorter than [field+0x14] counts as
+    # "stuck" and a scripted walk ends at once (event walkers stay put, then the script hides them). Steps are 1 at
+    # 60, so the step length is doubled before the compares (session 12, ie2_field.py has the IE2 pair).
+    0xB4D5C8: (0xE35B0000, 0xE1A00080),  # cmp fp, #0  -> lsl r0, r0, #1
+    0xB4D5CC: (0xE320F000, 0xE35B0000),  # nop         -> cmp fp, #0
 }
+if MENU60:
+    # D-pad/button auto-repeat in the main loop (0xC17EC8, one halfword per button at 0x8645578): +1 per update,
+    # repeat when > 16 then back to 14 (first repeat 17 updates after the press, then every 4). Made real-time:
+    # + engine delta (2 per update at 30, 1 per VBlank at 60; capped at 3 so a long load does not fire a repeat at
+    # once), press sets it, repeat when > 33, then back to 26 + delta. Same VBlanks as the original at both rates
+    # (measured: first repeat 34 VBlanks after the press, then every 8). The loop's 0xFFFF mask (sb) is not needed
+    # (16 buttons, r0 is reloaded after the loop), which frees a word for the cap.
+    WORDS.update({
+        0xC17EBC: (0xE3A0B00E, 0xE5175008),  # mov fp, #0xe   -> ldr r5, [r7, #-8] (delta 0x8609B80)
+        0xC17EC0: (0xE0609800, 0xE6E25015),  # rsb sb, r0, r0, lsl #16 -> usat r5, #2, r5 (cap 3)
+        0xC17EC4: (0xE1A05000, 0xE285B01A),  # mov r5, r0 (1) -> add fp, r5, #26 (value after a repeat)
+        0xC17F18: (0xE0090080, 0xE1A00080),  # and r0, sb, r0, lsl #1 -> lsl r0, r0, #1
+        0xC17EE0: (0xE35E0010, 0xE35E0021),  # cmp lr, #0x10  -> #0x21
+        0xC17EF0: (0x928EE001, 0x908EE005),  # addls lr, lr, #1 -> addls lr, lr, r5
+    })
+
+# Hexagon game selector (ina_menu.cro, session 11, HEX60, `IE_HEX60=0` turns it off). Everything that moves there
+# runs from the code.bin scene update 0x1763DC (only the hexagon menu runs it): [vt+0x50] (ina_menu's per-state
+# code), the script VM 0x21BB48 (the menu logic: waits [ctx+0x25C] and script variables count updates), 0x108374,
+# the layout animation step 0x1633AC (frame += dt / 60 * 60 with dt = 1.0, a constant) and 0x14DD40.
+# Patch: the scene update opens the gate (FLAG = 2) and the script VM runs on one update per 2 VBlanks (HPAR, like
+# DEC in matches: always at 30), and the layout animations step by dt 0.5 on 60 Hz updates. While the game loads
+# what was picked, it runs the frame at 60 by itself (frame mode [0x2DB420] = 0x402 skips both VSync waits, the gate
+# included, so FLAG is still 2 at the next update): then everything runs as in the original (script every update,
+# dt 1.0). Room: 0x1633AC walks its two layout lists with two copies of one loop, rewritten in place as one loop;
+# the cave sits in the freed words.
+HEX60 = os.environ.get("IE_HEX60", "1") == "1"
+HPAR = FLAG + 0x20              # hexagon menu: 1 on updates that run the script VM (always at 30, every other one at 60)
+HSTEP = FLAG + 0x24             # hexagon menu: FLAG - 1 as the scene update found it: 0 = this update runs at 60 through
+                                # the gate (dt 0.5), -1 = at 30, 1 = the game's own 60 (loading)
+HNEXT = FLAG + 0x28             # hexagon menu: 1 = the next update skips the script VM, so its input read is skipped
+                                # too (consumed by the input task, so a stale 1 costs at most one read after the menu)
+HEX_LO, HEX_HI = 0x1633AC, 0x163480     # layout animation step (+ literal pool), single caller 0x176610
+HEX_SRC = f"""
+        push {{r4, r5, r6, r7, r8, sb, sl, lr}}
+        mov r8, r0                      @ layout manager [0x2A1630]
+        vpush {{d8}}
+        bl 0x1BA31C
+        ldr r0, =0x{FLAG:X}
+        ldr r0, [r0, #0x24]             @ HSTEP
+        cmp r0, #0
+        moveq r1, #0x3F000000           @ dt 0.5 per 60 Hz update
+        movne r1, #0x3F800000           @ dt 1.0 per 30 Hz update (the original constant)
+        vmov s16, r1
+        mov sb, #0x154                  @ the two lists: [mgr+0x154] (top), [mgr+0x158] (bottom)
+    outer:
+        ldr r6, [r8, sb]
+        ldrd r4, r5, [r6, #4]
+    inner:
+        cmp r4, r5
+        beq next
+        ldr r7, [r4]
+        cmp r7, #0
+        ldrne r0, [r7, #8]
+        cmpne r0, #0
+        beq skip
+        ldr r0, [r6]
+        ldr r1, [r0]
+        mov r0, r6
+        blx r1
+        add r1, r7, #0x1000
+        strb r0, [r1, #0xB4]            @ [r7 + 0x10B4]
+        vmov.f32 s0, s16
+        ldr r0, [r4]
+        bl 0x1B1818
+    skip:
+        add r4, r4, #4
+        b inner
+    next:
+        add sb, sb, #4
+        cmp sb, #0x15C
+        bne outer
+        vpop {{d8}}
+        pop {{r4, r5, r6, r7, r8, sb, sl, pc}}
+    hex:                                @ from the scene update (was `ldr r0, [r8]` before `bl 0x21BB48`)
+        ldr ip, =0x{FLAG:X}
+        ldr r0, [ip]
+        subs r0, r0, #1                 @ Z: the last frame went through the gate at 60
+        str r0, [ip, #0x24]             @ HSTEP
+        ldr r1, [ip, #0x20]
+        eoreq r1, r1, #1                @ at 60: run the script on every other update
+        movne r1, #1                    @ at 30 (or the game's own 60): every update
+        str r1, [ip, #0x20]             @ HPAR
+        cmp r0, #1
+        strne r1, [ip, #0x28]           @ HNEXT (not while the game runs at 60 by itself)
+        mov r0, #2
+        str r0, [ip]                    @ gate open
+        cmp r1, #0                      @ Z set = skip the script VM on this update
+        ldr r0, [r8]                    @ moved instruction
+        bx lr
+        .ltorg"""
+
+# Input: the script sees presses as edges made by the input task (0x15D2A0 -> 0x1BB3EC, once per update: current
+# 0x2DD1AC vs previous 0x2DD8D4). A press seen first on an update that skips the script was lost. On those updates
+# the input read is skipped (state kept), so the next script update sees the edge against the state of the previous
+# script update, as in the original. The cave sits in a block freed by packing the scene update 0x1763DC itself in
+# place (compact.py, code.bin mode COMPACT_CRO=0; code.bin's first page 0x100000 must stay unpatched: emu3ds finds
+# the page table by it).
+SCENE = (0x1763DC, 0x17668C)
+IN_SRC = f"""
+        ldr ip, =0x{HNEXT:X}
+        ldr r0, [ip]
+        cmp r0, #0
+        beq 0x1BB3EC                    @ normal input read (tail call)
+        mov r0, #0
+        str r0, [ip]                    @ consumed
+        bx lr
+        .ltorg"""
+
+
+def hex_words():
+    """HEX60 words {addr: (orig, new)}: 0x1633AC rewritten (one loop + cave), the scene update packed and hooked,
+    the input skip."""
+    from cdis import word
+    import compact
+    w = assemble(HEX_LO, HEX_SRC)
+    assert max(w) < HEX_HI, f"HEX60: {len(w)} words for {(HEX_HI - HEX_LO) // 4}"
+    # the cave label: everything before it assembles to the same words plus its own literal (=FLAG)
+    hexcave = HEX_LO + 4 * (len(assemble(HEX_LO, HEX_SRC.split("    hex:")[0] + "        .ltorg")) - 1)
+    assert w[hexcave] & 0xFFFFF000 == 0xE59FC000, "HEX60: cave label"
+    out = {a: (word(a), w.get(a, 0xE320F000)) for a in range(HEX_LO, HEX_HI, 4)}
+    C0 = compact.load(0)
+    packed, free = C0.compact(*SCENE)
+    new = {a: packed.get(a, (word(a), word(a)))[1] for a in range(*SCENE, 4)}
+    # the script VM call after packing: `ldr r0, [r8]` + `bl 0x21BB48`
+    site = [a for a in new if new[a] == 0xE5980000 and new[a + 4] == branch(0xEB000000, a + 4, 0x21BB48)]
+    assert len(site) == 1, "HEX60: script VM call site"
+    a = site[0]
+    new[a] = branch(0xEB000000, a, hexcave)                       # ldr r0, [r8] -> bl hex
+    new[a + 4] = (new[a + 4] & 0x0FFFFFFF) | 0x10000000           # bl 0x21BB48 -> blne
+    lo, hi = max(free, key=lambda b: b[1] - b[0])
+    incave = assemble(lo, IN_SRC)
+    assert max(incave) < hi, "HEX60: input cave"
+    new.update(incave)
+    for x, v in new.items():
+        if v != word(x):
+            out[x] = (word(x), v)
+    out[0x15D2B4] = (word(0x15D2B4), branch(0xEB000000, 0x15D2B4, lo))          # bl 0x1BB3EC -> bl input cave
+    return out
+
 
 OPS = {"bl": 0xEB000000, "b": 0xEA000000}
 OPS.update({"bl" + c: (i << 28) | 0x0B000000 for i, c in enumerate("eq ne cs cc mi pl vs vc hi ls ge lt gt le".split())})
@@ -582,6 +908,8 @@ def layout():
     pinned = ([a for a, *_ in HOOKS.values()] + [a for a, *_ in ENTRIES.values()] + list(WORDS) + list(LIVE_WORDS)
               + [a + 4 * i for a, o, _ in REWRITES.values() for i in range(len(o))])
     for name, (addr, orig, how, src) in HOOKS.items():
+        for k, v in start.items():
+            src = src.replace(f"@@{k}@@", f"0x{v:X}")
         words = None
         for area in free:
             words = assemble(area[0], src)
@@ -630,6 +958,8 @@ def patches():
     for a, o, n in hooks.values():
         p[a] = (o, n)
     p.update(WORDS)
+    if HEX60:
+        p.update(hex_words())
     if LIVE60:
         p.update(LIVE_WORDS)
     if MATCH60:

@@ -105,6 +105,10 @@ DEC_SITES = {
     "T_P115": (0xA0782C, 0xE2811001, "", "add r1, r1, ip"),     # state-9 phase [[player+0xEC]+0x2D], 0xA076F8
     "T_M572": (0xAC795C, 0xE2411001, "", "sub r1, r1, ip"),     # manager update 0xAC77F8: mgr+0x1187C timeout
     "T_DRIB": (0x9FAB18, 0xE2800001, "", "add r0, r0, ip"),     # dribble phase
+    # 0xB217DC, called for the states that share the live branch (0x23/0x29/0x2B/0x3C run at 60 too): their
+    # end countdown [proc+0x10] (goal celebration 0x2B, player report 2026-12-13: "celebration too fast")
+    "T_PR10A": (0xB21818, 0xE2400001, "", "sub r0, r0, ip"),    # state 0x23
+    "T_PR10B": (0xB219F0, 0xE2400001, "", "sub r0, r0, ip"),    # states 0x29/0x2B (celebration)
 }
 # manager update 0xAC77F8, AI think section 0xAC7C8C-0xAC7D30 (IE1 THINK): only on DEC updates; mgr+0xB94 then
 # counts DEC updates (threshold 10 at 0xAC7D08 unchanged)
@@ -130,6 +134,165 @@ WORDS = {
     0xBF4A94: (0xE08002C2, 0xE0800342),  # ball spin += speed>>5 -> >>6
     0xA07190: (0xE351001E, 0xE351003D),  # AI cycle of 31 updates -> 62
 }
+if P.MENU60:
+    WORDS.update({    # auto-repeat in the main loop 0xBF3034 made real-time (see patch60 MENU60 WORDS)
+        0xBF3028: (0xE3A0900E, 0xE5156008),  # mov sb, #0xe   -> ldr r6, [r5, #-8] (delta 0x8566468)
+        0xBF302C: (0xE0607800, 0xE6E26016),  # rsb r7, r0, r0, lsl #16 -> usat r6, #2, r6 (cap 3)
+        0xBF3030: (0xE1A06000, 0xE286901A),  # mov r6, r0 (1) -> add sb, r6, #26
+        0xBF3084: (0xE0070080, 0xE1A00080),  # and r0, r7, r0, lsl #1 -> lsl r0, r0, #1
+        0xBF304C: (0xE35B0010, 0xE35B0021),  # cmp fp, #0x10  -> #0x21
+        0xBF305C: (0x928BB001, 0x908BB006),  # addls fp, fp, #1 -> addls fp, fp, r6
+    })
+# iz2_ main screens with the gate open (see patch60 ADV_VT1): field map + menu screens. Not listed: Wc*, Tournament,
+# MovieView, story 3D scenes, mini-games.
+ADV_VT2 = [
+    0xC17188,                                   # CMainAdventureScreenMap
+    0xC15C9C, 0xC15DA8, 0xC16230, 0xC162A8,     # MenuScreen Item, Shop, Equip, Minna
+    0xC1675C, 0xC167D4, 0xC1684C, 0xC168C4,     # Binder, Emblem, Option, Tokkun
+    0xC16D78, 0xC17200, 0xC17754, 0xC177E0,     # Uniform, Waza_den, EnterName, Formation
+    0xC17858, 0xC18250, 0xC182C8, 0xC18340,     # GlobalMap, CharaSelect, EmblemCheck, HenseiStory
+    0xC183B8, 0xC18430, 0xC18CA4, 0xC18D94,     # ReplaceUnit, SelectField, HenseiTsushin, SpecialCommand
+    0xC19464,                                   # TokkunCharaSelect
+    0xC15D14, 0xC16AF0, 0xC17018, 0xC18A1C, 0xC18F20, 0xC18FC8, 0xC1905C,   # Save (+ vtables sharing its GetName)
+]
+# IE2 adventure phase (field, pause menu and the menu screens behind it) at 60 (session 10, port of patch60
+# HOOKS["ADV"]): adventure screen-manager dispatcher 0xB3624C (same bytes as IE1's 0xB926BC; the other copy,
+# 0xA2F0B0, is the base class used by the other phase managers), called from the main loop at 0xBF3314.
+if P.MENU60:
+    HOOKS["ADV"] = (0xB3624C, 0xE3510000, "b", f"""
+        ldr r2, [r0, #0x2C]             @ main screen
+        cmp r2, #0
+        beq done
+        ldr r2, [r2]
+        adr ip, table
+    next:
+        ldr r3, [ip], #4
+        cmp r3, #0
+        beq done
+        cmp r3, r2
+        bne next
+        ldr ip, =0x{FLAG:X}
+        mov r2, #2
+        str r2, [ip]
+    done:
+        cmp r1, #0
+        b 0xB36250
+    table:
+        .word {", ".join(f"0x{v:X}" for v in ADV_VT2)}, 0
+        .ltorg""")
+
+# IE2 title screen (session 11, see patch60 HOOKS["TITLE"]): generic dispatcher 0xA2F0B0 (r1 = 0 main screen, then
+# 1 sub screen, once each per update), main screen iz2_CMainTitleScreenInit (vtable 0xC164AC), same object layout as
+# IE1 (state byte +0xC, idle countdown +0x28 in state 4, fade-out state 5 left at 30). Unlike IE1, the IE2 title's
+# logo/sparkle sequence is timed by the SUB screen (0x15653190 in ie2_title.st: frame counter +0x1C with keyframe
+# events, sub-state +0x20, more per-update timers): it runs on one update per 2 VBlanks (HPAR, flipped by the
+# main-screen call at 60, 1 at 30) and the dispatcher returns 0 on the others, as it does after an update.
+FADE60 = os.environ.get("IE_FADE60", "1") == "1"   # screen fader real-time at 60 (session 12)
+CAM3D = os.environ.get("IE_CAM3D", "1") == "1"     # EVENT3D gate keyed on the camera anim (session 12)
+VT_TITLE2 = 0xC164AC
+VT_LOGO2 = 0xC161B8             # iz2_CMainLogoScreenDCBmp: its manager keeps updating under the title, skipped likewise
+if P.TITLE60:
+    HOOKS["TITLE"] = (0xA2F0B0, 0xE3510000, "b", f"""
+        ldr r2, [r0, #0x2C]
+        cmp r2, #0
+        beq done
+        ldr r3, [r2]
+        ldr ip, =0x{VT_LOGO2:X}
+        cmp r3, ip
+        beq logo
+        ldr ip, =0x{VT_TITLE2:X}
+        cmp r3, ip
+        bne done
+        ldrb r3, [r2, #0xC]             @ title state
+        cmp r3, #5                      @ fade-out to the next screen: stays at 30
+        beq done
+        ldr ip, =0x{FLAG:X}
+        cmp r1, #0
+        bne sub
+        ldr r1, [ip]
+        cmp r1, #1                      @ the last frame went through the gate at 60
+        ldr r1, [ip, #0x20]
+        eoreq r1, r1, #1
+        movne r1, #1
+        str r1, [ip, #0x20]             @ HPAR: 1 = the sub screen runs on this update
+        cmp r3, #4                      @ idle countdown to the demo, -1 per update: undone on the other updates
+        bne open
+        cmp r1, #0
+        ldreq r3, [r2, #0x28]
+        addeq r3, r3, #1
+        streq r3, [r2, #0x28]
+    open:
+        mov r3, #2
+        str r3, [ip]
+        mov r1, #0                      @ main-screen call
+    done:
+        cmp r1, #0                      @ moved instruction
+        b 0xA2F0B4
+    logo:                               @ the logo manager (top-screen bitmap sequence) under the title
+        ldr ip, =0x{FLAG:X}
+        ldr r3, [ip]
+        cmp r3, #0                      @ gate closed (boot logos, anything at 30): as the original
+        beq done
+    sub:
+        ldr r3, [ip, #0x20]
+        cmp r3, #0
+        bne done
+        mov r0, #0                      @ skipped on this update (the dispatcher returns 0 after an update too)
+        bx lr
+        .ltorg""")
+    # Screen fader step 0xAEA7E0 (per-screen fade at 0x085A27E8 + 8 * screen, one step per update), called from the
+    # base phase manager's method 0xA2F060 (main loop 0xBF3694, after the dispatcher): the title's sub screen waits
+    # on it, so it is skipped on the same updates as the sub screen while the title or logo screen has the gate open.
+    # FADE60 (session 12, `IE_FADE60=0` = off): everywhere else the fader runs once per 2 VBlanks whenever the engine
+    # delta is 1 (any scene at 60 Hz updates): skipped on odd VBlank counts (0x2B3AFC). Field events wait on these
+    # fades (bus exit, fade-ins after a load): at 60 they were 2x and the scripts ran ahead of the original.
+    HOOKS["TFADE"] = (0xA2F070, 0xEB02EDDA, "bl", f"""
+        ldr r1, [r4, #0x2C]
+        cmp r1, #0
+        beq gen
+        ldr r1, [r1]
+        ldr ip, =0x{VT_TITLE2:X}
+        cmp r1, ip
+        ldrne ip, =0x{VT_LOGO2:X}
+        cmpne r1, ip
+        bne gen
+        ldr ip, =0x{FLAG:X}             @ title / logo: skipped with the sub screen (HPAR 0)
+        ldr r1, [ip]
+        cmp r1, #2
+        bne go
+        ldr r1, [ip, #0x20]
+        cmp r1, #0
+        bxeq lr
+        b go
+    gen:
+        {"" if FADE60 else "b go"}
+        ldr ip, =0x08566468             @ IE2 engine delta
+        ldr r1, [ip]
+        cmp r1, #1
+        bne go
+        ldr ip, =0x002B3AFC             @ VBlank count
+        ldr r1, [ip]
+        tst r1, #1
+        bxne lr
+    go:
+        b 0xAEA7E0
+        .ltorg""")
+
+if FADE60:
+    # The adventure phase manager (field, menus, story scenes) has its own copy of that method, 0xB36028: same rule.
+    HOOKS["AFADE"] = (0xB36038, 0xEBFED1E8, "bl", f"""
+        ldr ip, =0x08566468             @ IE2 engine delta
+        ldr r1, [ip]
+        cmp r1, #1
+        bne go
+        ldr ip, =0x002B3AFC             @ VBlank count
+        ldr r1, [ip]
+        tst r1, #1
+        bxne lr
+    go:
+        b 0xAEA7E0
+        .ltorg""")
+
 for _n, (_a, _o, _f) in DEC_CALLS.items():
     HOOKS[_n] = (_a, _o, "bl", f"""
         ldr ip, =0x{DEC:X}
@@ -145,6 +308,25 @@ for _n, (_a, _o, _f) in DEC_CALLS.items():
 # same shape as IE1's 0xB8E0A4 (see patch60 REWRITES["EVENT3D"]): its tail 0xB2F8E0-0xB2F930 is rewritten in
 # place, the gate opens only while anim entry 0 plays (speed != 0), and the clock tick 0xB05D78 runs every other
 # update. r5 = 0x08566188 (event anim manager), literals: 0x0857FAF8 at 0xB2F958, 0x08573324 at 0xB2F940.
+# CAM3D (session 12, `IE_CAM3D=0` = old rule): the gate keys on the cutscene camera anim instead, the anim player
+# in [0x08566268] (r4 still holds that address here, set at 0xB2F8D0): +0x1E4 = its speed, nonzero while a
+# camera anim plays, and +0x1EC = "segment ended" flag (set when a camera segment ends; the duel sets it at the
+# end of the move, VBlank 321-333, which must stay at 30 or the cutscene ends 19 VBlanks early). [0x08566268] is
+# a manager created at boot, never 0. Gate open = speed != 0 and +0x1EC == 0. That covers the special moves (VBlank 255-333 of ie2_duel.st, entry 0 plays 248-320) and
+# the pre-match stadium flyover, which binds no anim entry at all (ie2_pre.st, from VBlank 49). The camera
+# player steps by the delta, so the flyover keeps its original length at 60.
+_EV3D_ENTRY = """ldr r1, [r5]
+        ldr r1, [r1, #0xC]
+        cmp r1, #0
+        ldrne r1, [r1, #0x10]
+        cmpne r1, #0
+        ldrne r1, [r1, #0x948]"""
+_EV3D_CAM = """ldr r1, [r4]
+        ldr r2, [r1, #0x1EC]
+        cmp r2, #0
+        ldreq r1, [r1, #0x1E4]
+        movne r1, #0
+        nop"""
 REWRITES = {
     "EVENT3D": (0xB2F8E0, [0xE320F000, 0xEBFE4313, 0xE59F0068, 0xE320F000, 0xEBFF6762, 0xE3500000, 0xE320F000,
                            0x1A00000C, 0xE59F0038, 0xEBFF92A5, 0xE2401A01, 0xE2511011, 0x1A000003, 0xE8BD4070,
@@ -154,12 +336,7 @@ REWRITES = {
         bl 0xB09680
         cmp r0, #0
         bne 0xB2F934
-        ldr r1, [r5]
-        ldr r1, [r1, #0xC]
-        cmp r1, #0
-        ldrne r1, [r1, #0x10]
-        cmpne r1, #0
-        ldrne r1, [r1, #0x948]
+        {EV3D_SPEED}
         bl {CAVE_EVENT3D}
         bne 0xB2F934
         ldr r0, [pc, #0x24]
@@ -228,7 +405,7 @@ def _cached(name, fn):
     here = os.path.dirname(os.path.abspath(__file__))
     key = "|".join(f"{os.path.getmtime(os.path.join(here, f))}" for f in
                    ("ie2_match.py", "ie2_field.py", "compact.py", "patch60.py", "hook.py"))
-    key += "|" + os.environ.get("IE2_ONLY", "") + "|" + str(ON) + "|" + str(P.LIVE60)
+    key += "|" + os.environ.get("IE2_ONLY", "") + "|" + str(ON) + "|" + str(P.LIVE60) + "|" + str(FADE60) + "|" + str(CAM3D)
     cache = os.path.join(here, "..", "..", "..", "out", "ie123", f"ie2_match.{name}.json")
     try:
         c = json.load(open(cache))
@@ -299,7 +476,7 @@ def _patches():
     for name, (addr, origs, src) in REWRITES.items():
         if only and name not in only:
             continue
-        words = assemble(addr, src.format(CAVE_EVENT3D=f"0x{cave:X}"))
+        words = assemble(addr, src.format(CAVE_EVENT3D=f"0x{cave:X}", EV3D_SPEED=_EV3D_CAM if CAM3D else _EV3D_ENTRY))
         assert len(words) == len(origs), f"rewrite {name}: {len(words)} words"
         for i, o in enumerate(origs):
             p[addr + 4 * i] = (o, words[addr + 4 * i])
