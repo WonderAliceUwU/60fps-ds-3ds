@@ -94,8 +94,9 @@ User data on the Retroid:
   once (the team stood still, then the script hid them: "too far apart", "team suddenly disappears"): the actor move
   check compares a per-update step length, now doubled at 60 (IE2 0xAE34D8, IE1 0xB4D5C8); (2) the screen fader steps
   once per update, so every fade in the field/story scenes ran 2x: FADE60 skips it on odd VBlanks while the engine
-  delta is 1 (hooks TFADE + AFADE in both games). IE2 pre-match stadium flyover now at 60 (CAM3D:
-  EVENT3D gate keyed on the camera anim), its conversation stays at 30; the special-move clash left open. Mod
+  delta is 1 (hooks TFADE + AFADE in both games). IE2 pre-match stadium flyover and goal shot now at 60 (CAM3D:
+  EVENT3D gate keyed on the camera anim), its conversation stays at 30; story script VM at 30 Hz with a doubled delta
+  in both games (VM30: scenes no longer run ahead of the original, except map loads and the message window opening); the special-move clash left open. Mod
   built, cold-booted (IE1, IE2) and pushed to the Retroid; not committed. Details in "twelfth session".
 - **Next steps** (one per session):
   0. **User test on the Retroid, 2026-12-13** (mod pushed 2026-12-13 09:51: IE1 complete + IE2 matches):
@@ -834,6 +835,35 @@ User data on the Retroid:
       the start of the shot is not in the state (the player's state was saved inside it).
     - The conversation after the flyover (EventDummy, text over a still image) stays at 30: only the text typing
       would gain, and the text printer steps per update. Same for IE1's pre-match (session 11).
+  - **Car-park scene (`ie2_s03c.st`) ran ahead at 60: fixed with VM30 (both games).** Side-by-side video in
+    `out/ie123/video/parking_s03c.webp` (left original, right patch, bottom screen, VBlank 1-420, A mashed). No input:
+    the walk is identical but 12 VBlanks early (the black map-load hold, known); the first box appears at 192 vs 214
+    and its text at 211 vs 238 (text typing itself is the same, 1 step per 2 VBlanks). The other ~10-15 VBlanks come
+    from the IE2 event script VM: a linked list of 0x2C-byte commands (status at +8: 0x1000100 running ->
+    0x2010100 done; here at 0x156BDFAC..0x156BE2C4), executed by **0xA4A7CC-0xA4A904** (r7 = context, r6 = command;
+    loops while [r6+0xA] != 0). Its waits are real time (`sub` of the delta [ctx+0x178] at 0xA4A8D8, e.g. the 28-unit
+    countdown at 0x156BE144: 28 VBlanks orig / 29 patch), but every command that yields costs one update: commands
+    0x156BE0BC/0E8/114 take 2 updates = 4 VBlanks each in the original and 3 updates = 3 VBlanks at 60; the script
+    start, the box opening (11 vs 6 VBlanks after the countdown) and box-to-text (24 vs 19) lose the same way. With A
+    mashed, the patch reaches each line earlier and ends one line ahead by VBlank 300. 
+    - **Fix VM30** (`IE_VM30=0` = off). The VM's per-update step (IE2 block 0xA4FF18-0xA4FF58 inside a larger function: copies the
+      delta [0x08566468] to [ctx+0x178], adds it to [ctx+0x168], walks the list with 0xAE28E8; IE1 **0xB4B268**,
+      same block at 0xB4B27C with [ctx+0x174]/[ctx+0x164], delta 0x08609B80). Hook on its `ldr r0, =delta`: while the
+      delta is 1, odd VBlanks leave through the function's exit (IE2 0xA50018; IE1 0xB4B368 with r0 = 1 "still
+      running"), even ones run it with delta 2 (VMD = FLAG + 0x2C holds it for the original `ldr r0, [r0]`). The VM
+      then steps exactly as at 30 (car park: command completions 161/163/167/171/175/203 orig vs 148/150/154/158/162/190,
+      the same intervals, offset = the map load).
+    - Measured, no input, `ie2_s03c.st`: first box 214 orig / 198 patch (192 before), its text 238 / 217 (211 before).
+      Left: the map load (12-13) and the message window opening (box to text 24 vs 19 VBlanks: not a VM command, no
+      per-update counter found in heap/bss; ~5 VBlanks per box). A pressed every 90 VBlanks: `ie2_s02.st` line/box
+      events 36/34, 48/45, 224/221, 396/394, 576/574, 756/754; `ie2_s03.st` 2 early each; `ie2_s03b.st` boxes 72/52
+      (47 before), 164/142 (125), 408/385 (368), 654/618 (596). One press on an even (330) and an odd (331) VBlank
+      once the line is typed: next line 3 VBlanks later in the patch both times (4 / 5 in the original): no lost
+      presses. IE1 `loaded.st` (A every 45 from 20, `menucmp --game 1 --old`): top images 292/285 ... 472/467 (5-7
+      early; 292/279 ... 472/461 without VM30). IE2 field walk (`ie2field.st`, Old 3DS, RIGHT 60 then UP 60): 12504 /
+      17728 vs 12520 / 17448, identical with VM30 off.
+    - Rebuilt (code.ips 1315 bytes) and cold-booted: IE1 every word "mod" incl. 0xB4B27C, 60 swaps / 60 VBlanks, FLAG 2;
+      IE2 all 3929 ina_main2 words "mod", 59 swaps, FLAG 2. **Pushed** to the Retroid (this build, VM30 + CAM3D).
   - **Special-move vs special-move clash looks accelerated (player item 3): open**, no state. Likely another
     per-update step in the match-process state that shows the two names colliding (find it with `duelab.py`-style
     state listing + `menuscan.py` once a state exists).
@@ -912,6 +942,8 @@ writes them right after load_state (before the JIT compiles them).
 - A scripted walk that "never starts" at 60 is not a timer: dump the actor table of both builds (`abdump.py`), watch
   the actor's state byte, and follow the first divergent branch (debug-core read/write trace of the actor, both builds,
   same update). Here a per-update step length was compared with a fixed "stuck" threshold.
+- A story script VM whose waits subtract the delta still runs ahead at 60 when commands yield one update each:
+  run the VM on the 30 Hz updates only with a doubled delta (one hook on its delta load), not each wait.
 - A cutscene with no character anim (camera-only flyover) can share a screen with gated cutscenes: key the gate on
   the camera anim player (speed and its "segment ended" flag), not on the character anim entries. Check a cutscene
   with and without taps during it: taps can change when it ends in both builds.

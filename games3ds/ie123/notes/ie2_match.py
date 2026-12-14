@@ -188,6 +188,7 @@ if P.MENU60:
 # events, sub-state +0x20, more per-update timers): it runs on one update per 2 VBlanks (HPAR, flipped by the
 # main-screen call at 60, 1 at 30) and the dispatcher returns 0 on the others, as it does after an update.
 FADE60 = os.environ.get("IE_FADE60", "1") == "1"   # screen fader real-time at 60 (session 12)
+VM30 = os.environ.get("IE_VM30", "1") == "1"       # event script VM at 30 Hz with a doubled delta (session 12)
 CAM3D = os.environ.get("IE_CAM3D", "1") == "1"     # EVENT3D gate keyed on the camera anim (session 12)
 VT_TITLE2 = 0xC164AC
 VT_LOGO2 = 0xC161B8             # iz2_CMainLogoScreenDCBmp: its manager keeps updating under the title, skipped likewise
@@ -291,6 +292,33 @@ if FADE60:
         bxne lr
     go:
         b 0xAEA7E0
+        .ltorg""")
+
+# VM30 (session 12, `IE_VM30=0` = off): the field/story event script VM. Its per-update function copies the engine
+# delta to [ctx+0x178] (0xA4FF18-0xA4FF24; every wait command subtracts it) and walks the command list
+# (0xAE28E8). Waits were real time, but every command that yields costs one update, so at 60 a scene's script ran
+# ahead (car park ie2_s03c: first box 22 VBlanks early, its text 27). Hook on `ldr r0, =0x08566468`: while the
+# delta is 1, odd VBlanks skip the VM update (lr -> the function's exit 0xA50018, as when nothing runs) and even
+# ones run it with delta 2 (VMD holds the value the original `ldr r0, [r0]` then reads), so the VM steps exactly
+# as at 30 while the field around it renders at 60.
+VMD = P.FLAG + 0x2C
+if VM30:
+    HOOKS["VM30"] = (0xA4FF18, 0xE59F0110, "bl", f"""
+        ldr r0, =0x08566468
+        ldr r0, [r0]
+        cmp r0, #1
+        bne store
+        ldr ip, =0x002B3AFC
+        ldr ip, [ip]
+        tst ip, #1
+        ldrne lr, =0xA50018
+        bxne lr
+        mov r0, #2
+    store:
+        ldr ip, ={VMD:#x}
+        str r0, [ip]
+        mov r0, ip
+        bx lr
         .ltorg""")
 
 for _n, (_a, _o, _f) in DEC_CALLS.items():
@@ -405,7 +433,7 @@ def _cached(name, fn):
     here = os.path.dirname(os.path.abspath(__file__))
     key = "|".join(f"{os.path.getmtime(os.path.join(here, f))}" for f in
                    ("ie2_match.py", "ie2_field.py", "compact.py", "patch60.py", "hook.py"))
-    key += "|" + os.environ.get("IE2_ONLY", "") + "|" + str(ON) + "|" + str(P.LIVE60) + "|" + str(FADE60) + "|" + str(CAM3D)
+    key += "|" + os.environ.get("IE2_ONLY", "") + "|" + str(ON) + "|" + str(P.LIVE60) + "|" + str(FADE60) + "|" + str(CAM3D) + "|" + str(VM30)
     cache = os.path.join(here, "..", "..", "..", "out", "ie123", f"ie2_match.{name}.json")
     try:
         c = json.load(open(cache))

@@ -618,6 +618,33 @@ if FADE60:
         b 0xB53B74
         .ltorg""")
 
+# Event script VM at 30 Hz (session 12, `IE_VM30=0` = off; IE2 twin in ie2_match.py). The VM's per-update function
+# 0xB4B268 copies the engine delta to [ctx+0x174] (every wait command subtracts it) and walks the command list. Waits
+# were real time, but each command that yields costs one update, so story scripts ran ahead at 60. Hook on its
+# `ldr r0, =0x08609B80`: while the delta is 1, odd VBlanks return 1 ("still running", the function's exit 0xB4B368)
+# without stepping, even ones run with delta 2 (VMD feeds the original `ldr r0, [r0]`).
+VM30 = os.environ.get("IE_VM30", "1") == "1"
+VMD = FLAG + 0x2C
+if VM30:
+    HOOKS["VM30"] = (0xB4B27C, 0xE59F00E8, "bl", f"""
+        ldr r0, =0x{DELTA:X}
+        ldr r0, [r0]
+        cmp r0, #1
+        bne store
+        ldr ip, =0x002B3AFC
+        ldr ip, [ip]
+        tst ip, #1
+        movne r0, #1
+        ldrne lr, =0xB4B368
+        bxne lr
+        mov r0, #2
+    store:
+        ldr ip, ={VMD:#x}
+        str r0, [ip]
+        mov r0, ip
+        bx lr
+        .ltorg""")
+
 if TITLE60:
     HOOKS["TITLE"] = (0xAC6360, 0xE3510000, "b", f"""
         cmp r1, #0
