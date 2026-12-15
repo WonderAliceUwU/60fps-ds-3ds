@@ -881,7 +881,7 @@ User data on the Retroid:
     IE1 code unchanged since its cold boot). The player re-checks slot 02/03 style scenes (team walks,
     fades), followers, and walking along walls. Not committed.
 
-- **Thirteenth session (2026-12-15): IE2 special moves froze between animations (regression of session 12, fixed).**
+- **Thirteenth session (2026-12-15): IE2 special moves froze between animations (regression of session 12, fixed).** Installed on the Retroid 2026-12-15 (`build_mod.py --push`, md5 checked; previous mod backed up locally in `out/ie123/retroid-backup-20261215/`). Waiting for the player's report.
   - Player report after the session-12 push: "the special moves, fine before, now freeze between animations while the
     sound goes on". Reproduced on the bench: `ie2_duel.st` with taps `60-65:touch:50:220;150-155:touch:50:220`
     (without taps the duel never reaches the special move), per-VBlank probe of the match state, the camera player
