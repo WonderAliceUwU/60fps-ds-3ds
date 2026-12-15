@@ -6,7 +6,7 @@ The mod build that was installed when the state was saved does not need to be kn
 rodata in RAM are compared with out/ie123/code.bin, and the game CRO's mapped range with a dump of the same
 range from a clean bench state (ina_main2: `states/ie2_ko.st`, ina_main1: `states/walk.st`; made once into
 out/ie123/<cro>.ref.bin). Every differing word is reported (count and address ranges, so it tells whether the
-state was saved with the mod) and written back to the original. The gate's bss words (FLAG .. FLAG+0x30) are
+state was saved with the mod) and written back to the original. The gate's bss words (FLAG .. FLAG+0x34) are
 zeroed (with --match, for a state saved in an IE2 match, the match scale is restored from SCALE2 first). Then it runs --frames VBlanks (default 2) and saves
 <out.st>: a normal bench state; patched runs use `apply()` as usual. All writes go before the first run()
 after load_state, so no stale JIT block is involved.
@@ -81,7 +81,7 @@ def main():
         print("match scale restored from SCALE2")
     for a, w in fixes.items():
         emu.write(a, w, 4)
-    for k in range(0, 0x30, 4):
+    for k in range(0, 0x34, 4):
         emu.write(P.FLAG + k, 0, 4)
     emu.run(frames)
     emu.save_state(dst)

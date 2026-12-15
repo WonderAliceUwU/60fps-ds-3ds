@@ -282,6 +282,10 @@ if P.TITLE60:
 if FADE60:
     # The adventure phase manager (field, menus, story scenes) has its own copy of that method, 0xB36028: same rule.
     HOOKS["AFADE"] = (0xB36038, 0xEBFED1E8, "bl", f"""
+        ldr ip, =0x002B3AFC             @ stamp ADVVB (VM30 runs at 30 only in the adventure phase)
+        ldr r1, [ip]
+        ldr ip, =0x{FLAG + 0x30:X}
+        str r1, [ip]
         ldr ip, =0x08566468             @ IE2 engine delta
         ldr r1, [ip]
         cmp r1, #1
@@ -298,21 +302,28 @@ if FADE60:
 # delta to [ctx+0x178] (0xA4FF18-0xA4FF24; every wait command subtracts it) and walks the command list
 # (0xAE28E8). Waits were real time, but every command that yields costs one update, so at 60 a scene's script ran
 # ahead (car park ie2_s03c: first box 22 VBlanks early, its text 27). Hook on `ldr r0, =0x08566468`: while the
-# delta is 1, odd VBlanks skip the VM update (lr -> the function's exit 0xA50018, as when nothing runs) and even
-# ones run it with delta 2 (VMD holds the value the original `ldr r0, [r0]` then reads), so the VM steps exactly
+# delta is 1, an update less than 2 VBlanks after the last one that ran the VM skips it (lr -> the function's exit
+# 0xA50018, as when nothing runs; several script contexts in one update share the decision) and the others run it
+# with delta 2 (session 13: it was "odd VBlanks skip", but a match calls the VM from its special-move scene on odd
+# VBlanks only, so the move stalled until the camera's tail dropped to 30: Retroid freeze between animations) (VMD holds the value the original `ldr r0, [r0]` then reads), so the VM steps exactly
 # as at 30 while the field around it renders at 60.
 VMD = P.FLAG + 0x2C
+ADVVB = P.FLAG + 0x30           # VBlank count of the last adventure-phase update (stamped by AFADE)
 if VM30:
     HOOKS["VM30"] = (0xA4FF18, 0xE59F0110, "bl", f"""
         ldr r0, =0x08566468
         ldr r0, [r0]
         cmp r0, #1
         bne store
-        ldr ip, =0x002B3AFC
-        ldr ip, [ip]
-        tst ip, #1
-        ldrne lr, =0xA50018
-        bxne lr
+        ldr ip, =0x002B3AFC             @ VBlank count (r1, r2 are dead here and at the exit)
+        ldr r1, [ip]
+        ldr ip, ={ADVVB:#x}             @ VBlank of the last adventure-phase update (AFADE)
+        ldr r2, [ip]
+        sub r2, r1, r2
+        cmp r2, #3
+        bhi store                       @ not in the adventure phase (a match): delta 1 as before
+        tst r1, #1
+        bne 0xA50018                     @ the function's exit (cave and VM are in the same CRO)
         mov r0, #2
     store:
         ldr ip, ={VMD:#x}

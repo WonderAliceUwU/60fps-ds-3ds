@@ -604,8 +604,12 @@ TITLE60 = os.environ.get("IE_TITLE60", "1") == "1"
 FADE60 = os.environ.get("IE_FADE60", "1") == "1"
 VT_TITLE1 = 0xC3359C            # iz1_CMainTitleScreenInit
 if FADE60:
-    # defined before TFADE: TFADE's non-title path branches into this cave (@@AFADE@@)
+    # defined before TFADE: TFADE's non-title path branches into this cave (@@AFADE@@); its first 4 instructions stamp ADVVB and TFADE enters after them
     HOOKS["AFADE"] = (0xB924B4, 0xEBFF05AE, "bl", f"""
+        ldr ip, =0x002B3AFC             @ stamp ADVVB (VM30 runs at 30 only in the adventure phase)
+        ldr r1, [ip]
+        ldr ip, =0x{FLAG + 0x30:X}
+        str r1, [ip]
         ldr ip, =0x{DELTA:X}
         ldr r1, [ip]
         cmp r1, #1
@@ -621,22 +625,28 @@ if FADE60:
 # Event script VM at 30 Hz (session 12, `IE_VM30=0` = off; IE2 twin in ie2_match.py). The VM's per-update function
 # 0xB4B268 copies the engine delta to [ctx+0x174] (every wait command subtracts it) and walks the command list. Waits
 # were real time, but each command that yields costs one update, so story scripts ran ahead at 60. Hook on its
-# `ldr r0, =0x08609B80`: while the delta is 1, odd VBlanks return 1 ("still running", the function's exit 0xB4B368)
+# `ldr r0, =0x08609B80`: while the delta is 1, an update less than 2 VBlanks after the last one that ran the VM
+# (VML; session 13, was "odd VBlanks", which stalled IE2's special moves) returns 1 ("still running", the function's exit 0xB4B368)
 # without stepping, even ones run with delta 2 (VMD feeds the original `ldr r0, [r0]`).
 VM30 = os.environ.get("IE_VM30", "1") == "1"
 VMD = FLAG + 0x2C
+ADVVB = FLAG + 0x30           # VBlank count of the last adventure-phase update (stamped by AFADE)
 if VM30:
     HOOKS["VM30"] = (0xB4B27C, 0xE59F00E8, "bl", f"""
         ldr r0, =0x{DELTA:X}
         ldr r0, [r0]
         cmp r0, #1
         bne store
-        ldr ip, =0x002B3AFC
-        ldr ip, [ip]
-        tst ip, #1
+        ldr ip, =0x002B3AFC             @ VBlank count (r1, r2 are dead here and at the exit)
+        ldr r1, [ip]
+        ldr ip, ={ADVVB:#x}             @ VBlank of the last adventure-phase update (AFADE)
+        ldr r2, [ip]
+        sub r2, r1, r2
+        cmp r2, #3
+        bhi store                       @ not in the adventure phase (a match): delta 1 as before
+        tst r1, #1
         movne r0, #1
-        ldrne lr, =0xB4B368
-        bxne lr
+        bne 0xB4B368                     @ the function's exit (cave and VM are in the same CRO)
         mov r0, #2
     store:
         ldr ip, ={VMD:#x}
@@ -703,7 +713,7 @@ if TITLE60:
         streq r2, [r1, #0x28]
         bx lr
     go:
-        {"b @@AFADE@@" if FADE60 else ""}
+        {"b @@AFADE@@+16" if FADE60 else ""}   @ past the ADVVB stamp: not an adventure update
     fade:
         b 0xB53B74
         .ltorg""")

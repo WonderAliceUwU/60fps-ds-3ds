@@ -98,6 +98,8 @@ User data on the Retroid:
   EVENT3D gate keyed on the camera anim), its conversation stays at 30; story script VM at 30 Hz with a doubled delta
   in both games (VM30: scenes no longer run ahead of the original, except map loads and the message window opening); the special-move clash left open. Mod
   built, cold-booted (IE1, IE2) and pushed to the Retroid; not committed. Details in "twelfth session".
+  Session 13 (2026-12-15): **regression fixed**: IE2 special moves froze between animations (VM30 stepped the match's
+  special-move script at 30); VM30 now applies only in the adventure phase. Details in "thirteenth session".
 - **Next steps** (one per session):
   0. **User test on the Retroid, 2026-12-13** (mod pushed 2026-12-13 09:51: IE1 complete + IE2 matches):
      - IE2 matches look and play fine (live play, duels, special moves).
@@ -879,6 +881,31 @@ User data on the Retroid:
     IE1 code unchanged since its cold boot). The player re-checks slot 02/03 style scenes (team walks,
     fades), followers, and walking along walls. Not committed.
 
+- **Thirteenth session (2026-12-15): IE2 special moves froze between animations (regression of session 12, fixed).**
+  - Player report after the session-12 push: "the special moves, fine before, now freeze between animations while the
+    sound goes on". Reproduced on the bench: `ie2_duel.st` with taps `60-65:touch:50:220;150-155:touch:50:220`
+    (without taps the duel never reaches the special move), per-VBlank probe of the match state, the camera player
+    ([0x08566268] +0x1E4 speed, +0x1EC segment ended), the delta and FLAG. Original: Event3D 179-337, +0x1EC set
+    314-326. Session-12 build: Event3D 178-**370**, +0x1EC set 312-**359**, the tail at 30 and then 13 VBlanks with no
+    new image (the freeze). Restoring single hook words on the bench: VM30 off -> Event3D 178-336 (cause); TFADE off
+    -> unchanged.
+  - Cause: the special-move scene is run by the same event script VM (IE2 0xA4FF18 block) as the story scenes.
+    Stepping it at 30 while the match runs at 60 made it miss what it waits for at the end of a camera segment, so
+    the next segment started late (it ended through a slower path). Making VM30 cadence-proof (run when 2 VBlanks
+    passed since the last run, instead of even VBlanks) did not change it (Event3D still 178-370): the VM must keep
+    the match's own per-update stepping.
+  - Fix: VM30 only in the adventure phase (field, story scenes). AFADE (the adventure phase manager's fader call,
+    once per adventure update) stamps ADVVB = FLAG + 0x30 with the VBlank count; VM30 runs at 30 only while
+    VBlank - ADVVB <= 3, otherwise the VM gets delta 1 as before session 12. IE1 the same (its TFADE enters AFADE's
+    cave past the 4-instruction stamp: `@@AFADE@@+16`). VM30's skip exit is now a direct `bne` (same CRO), so the IE1
+    cave fits (code.bin/ina_main1 cave space is full: VM30 92 bytes in a 96-byte block). `cst2st.py` zeroes FLAG ..
+    FLAG+0x34.
+  - Measured: `ie2_duel.st` (taps as above) Event3D 178-336, +0x1EC 312-325 (original 179-337, 314-326); car park
+    `ie2_s03c.st` (no input) first box 198, text 217 (as with VM30 in session 12); IE1 `loaded.st` (A every 45 from 20)
+    top images 292/287 ... 472/469 (session 12: 292/285 ... 472/467). Bench note: the loading before a special move has
+    lag frames (delta 3-8) whose position varies between runs, so compare durations (camera on -> +0x1EC), not
+    absolute VBlanks.
+
 ## States (`states/`, not in git, cheats off)
 | State | Where |
 |---|---|
@@ -939,6 +966,9 @@ writes them right after load_state (before the JIT compiles them).
   watchpoint; `fpsobj.py` cSysFPS dump.
 
 ## Lessons
+- **A pacing hook on shared engine code needs a scope.** The event script VM serves both story scenes and the match's
+  special-move scenes; VM30, meant for the story, broke the special moves. Gate such hooks on the phase they were
+  measured in (ADVVB stamp from a phase-only call site) and re-measure every scene type the code serves.
 - A scripted walk that "never starts" at 60 is not a timer: dump the actor table of both builds (`abdump.py`), watch
   the actor's state byte, and follow the first divergent branch (debug-core read/write trace of the actor, both builds,
   same update). Here a per-update step length was compared with a fixed "stuck" threshold.
