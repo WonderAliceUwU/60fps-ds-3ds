@@ -1,0 +1,27 @@
+{
+ "description": "enemy jump (player state 4): idle hero, the chasing enemy jumps at step ~16 and hit the ceiling with the old codes. Fixed: jump impulse halved and AI countdown (brain+0x7C) only on even steps; the enemy lands on the same ledge",
+ "state": "states/enemyjump.dst",
+ "frames": 120,
+ "inputs": [],
+ "watch": {
+  "ex": [
+   "022AE764",
+   "s32"
+  ],
+  "ey": [
+   "022AE768",
+   "s32"
+  ]
+ },
+ "count": {
+  "limiter": "020067BC"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 4,
+ "relative": [
+  "ex",
+  "ey"
+ ]
+}

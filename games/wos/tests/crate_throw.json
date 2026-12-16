@@ -1,0 +1,39 @@
+{
+ "description": "crate (player state 3): pick up a crate with X and throw it with X; the thrown crate flew too fast and fell too hard. Fixed: pickup, wind-up, flight and landing match; the release is half a step early, so one point of the fast flight differs ~22 % (tolerance 0.25)",
+ "state": "states/crate.dst",
+ "frames": 90,
+ "inputs": [
+  [
+   3,
+   5,
+   "X"
+  ],
+  [
+   20,
+   5,
+   "X"
+  ]
+ ],
+ "watch": {
+  "cx": [
+   "022A84B0",
+   "s32"
+  ],
+  "cy": [
+   "022A84B4",
+   "s32"
+  ]
+ },
+ "relative": [
+  "cx",
+  "cy"
+ ],
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 2,
+ "tolerance": 0.25,
+ "count": {
+  "limiter": "020067BC"
+ }
+}

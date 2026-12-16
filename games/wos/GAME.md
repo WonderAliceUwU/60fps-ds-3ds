@@ -9,12 +9,17 @@ Mac workshop.
   `notes/windows_history.md`.
 - 2026-12-09: migrated to the workshop as the example game. `codes.txt` = the old `codigos_finales.txt`.
   The rebuilt XML has the same 153 codes as the one on the Retroid.
+- 2026-12-16: four Retroid reports fixed and measured on the bench (226 codes, 13 parts), pending
+  the player's check on the Retroid: symbiote wall climb with repeated held jumps, yoyo + direction
+  too fast, crate pickup/throw too fast, enemy jump too high. Details, addresses and tests:
+  `notes/retroid_bugs_2.md`.
 
 ## States
 | State | What it is |
 |---|---|
 | `title.dst` | title screen (made by script) |
 | `nav.dst` | start of the tutorial ("Press + to move"), full health (made by script) |
+| `symwall.dst`, `yoyo.dst`, `crate.dst`, `enemyjump.dst` | the player's melonDS states 1-4 of 2026-12-16 converted with `notes/melon_import.py` (cheats-off RAM, no sound). See `notes/retroid_bugs_2.md` |
 
 States 1, 2, 7, 9 and 10 from the history were DeSmuME-on-Windows states and are not here.
 
@@ -24,10 +29,33 @@ States 1, 2, 7, 9 and 10 from the history were DeSmuME-on-Windows states and are
 | `0x022A4D58` | hero object in `nav.dst` (vtable `0x0212E3F0`) | searched RAM for the vtable |
 | hero+`0x148` | x (4.12 fixed point) | diffed the object before and after walking |
 | hero+`0x18` | vx per step (6144 original, 3072 with patch) | same |
+| `0x02134230` (T+0x3C) | max air speed, back to 0x1800: all readers halve it except `020BF9E8`, now a cave | read hook |
+| `0x022A613C` / `0x022A6140` | web-move state (component+0x84) / its step counter (+0x88) | watchpoint |
+| `0x0207D4BC` | camera "approach target" controller (object `0x022B2570`) | fastvals.py |
+| `0x02139798` | thrown-prop parameter row (gravity +0x24, drag +0x2C) | watchpoint |
+| enemy brain +0x7C | AI countdown, now counts on even steps (cave `023707C0`) | watchpoint |
+| `0x02370740`-`0x0237084B` | new caves (see `notes/retroid_bugs_2.md`) | |
 
 - On DeSmuME 0.9.12 (Mac) the patched tutorial runs at **~43 steps/s, not 60**. The player confirms the
   Retroid reaches 60, so it is a limit of the Mac emulator. **Per game step the physics are correct**:
   `tests/walk_tutorial.json` with `"axis": "steps"` gives a 3.6 % difference in x.
+
+- **melonDS savestates** (`<ROM>.mlN` next to the ROM on the Retroid) can be turned into bench states:
+  `notes/melon_import.py` (RAM transplant onto a clean DeSmuME state + fixes, see `notes/retroid_bugs_2.md`).
+
+## Lessons (Mac workshop)
+1. **Halving twice through two readers.** T+0x3C (max air speed) is read raw by one site and
+   through `asr #1` or CT by the others. Fixing the raw reader by halving the table halved all the
+   others twice (symbiote wall climb). Before changing a table value, list ALL its readers with a
+   read hook (`emu.mem.register_read`) and scale at the odd reader.
+2. **CA only halves.** A ramp step that is not halved in the table ends up ÷2, not ÷4: check every
+   step pointer the ramp 0x020C9AD0 receives (T+0x4C and T+0x98 were missing).
+3. **Step counters hide in state machines.** A `ldrb [rX,#off]; add; strb; cmp #N` pattern is a
+   timer in steps: grep the whole state machine for the same offset and double every N at once.
+4. **Search instead of guessing.** `notes/fastvals.py` + `fastcmp.py` record a RAM range per step in
+   both versions and list what runs faster with the patch; then `who.py` finds the writer.
+5. **Bench states saved at 60 fps carry counters counted at 60.** Reset them (or start fresh)
+   before comparing timings.
 
 ## To do
 - See section 6 of `notes/windows_history.md`.

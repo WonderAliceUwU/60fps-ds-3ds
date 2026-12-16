@@ -1,0 +1,42 @@
+{
+ "description": "yoyo (player state 2, hang counter reset to 0): hold jump, Spider-Man hangs (state 4 -> 1 after 100 steps), then RIGHT; watch hero x, movement state and camera offset",
+ "state": "states/yoyo.dst",
+ "frames": 360,
+ "inputs": [
+  [
+   0,
+   140,
+   "B"
+  ],
+  [
+   110,
+   30,
+   "RIGHT"
+  ]
+ ],
+ "watch": {
+  "x": [
+   "022A4EA0",
+   "s32"
+  ],
+  "state": [
+   "022A613C",
+   "u8"
+  ],
+  "cam": [
+   "022B2698",
+   "s32"
+  ]
+ },
+ "relative": [
+  "x"
+ ],
+ "count": {
+  "limiter": "020067BC"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 6,
+ "screenshots": []
+}
