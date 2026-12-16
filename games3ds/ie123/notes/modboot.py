@@ -24,11 +24,14 @@ import build_mod as B  # noqa: E402
 T = os.path.join(ROOT, "out", "ie123", "modtest")
 IE2 = "--ie2" in sys.argv
 SAVE = os.path.join(T, "save_ie2" if IE2 else "save")
+SRC = os.environ.get("IE_SAVESRC")   # other save under out/ie123 (e.g. save_ie2_1215): own copy modtest/<name>
+if SRC:
+    SAVE = os.path.join(T, SRC)
 
 
 def setup():
     if not os.path.exists(SAVE):
-        shutil.copytree(os.path.join(ROOT, "out", "ie123", "save_ie2_1212" if IE2 else "save"), SAVE)
+        shutil.copytree(os.path.join(ROOT, "out", "ie123", SRC or ("save_ie2_1212" if IE2 else "save")), SAVE)
     B.install(os.path.join(SAVE, "Azahar"))
 
 

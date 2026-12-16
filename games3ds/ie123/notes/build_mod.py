@@ -31,6 +31,8 @@ import patch60 as P  # noqa: E402
 TID = "00040000000BB800"
 ROM = os.path.join(ROOT, "roms", "Inazuma Eleven 1-2-3.3ds")
 OUT = os.path.join(ROOT, "out", "ie123", "mod")
+# The player's Spanish translation layer (translation.py): when present, its CROs are the base.
+TRANSLATION = os.path.join(ROOT, "out", "ie123", "translation", "romfs")
 CODE_BASE = 0x00100000
 CROS = {"ina_main1.cro": P.M1}   # file -> (mapped lo, hi)
 import ie2_field as IE2  # noqa: E402  (IE2 field, ina_main2.cro maps at 0x9EC000, overlapping IE1)
@@ -87,6 +89,10 @@ def build():
     files, f = romfs_files(ROM)
     cros = {}
     for name in {**CROS, **CRO2}:
+        tr = os.path.join(TRANSLATION, "cro", name)
+        if os.path.exists(tr):
+            cros[name] = bytearray(open(tr, "rb").read())
+            continue
         o, size = files["/cro/" + name]
         f.seek(o)
         cros[name] = bytearray(f.read(size))
@@ -128,14 +134,25 @@ def install(user_dir):
     dst = os.path.join(user_dir, "load", "mods", TID)
     shutil.rmtree(dst, ignore_errors=True)
     shutil.copytree(os.path.join(OUT, TID), dst)
+    for d, _, names in os.walk(TRANSLATION):          # translation layer, linked (archive.fa is 1.6 GB)
+        for n in names:
+            t = os.path.join(dst, "romfs", os.path.relpath(os.path.join(d, n), TRANSLATION))
+            if not os.path.exists(t):
+                os.makedirs(os.path.dirname(t), exist_ok=True)
+                os.symlink(os.path.join(d, n), t)
     return dst
 
 
 def push():
     src = os.path.join(OUT, TID)
-    subprocess.run([ADB, "shell", "rm", "-rf", f"{RETROID_MODS}/{TID}"], check=True)
-    subprocess.run([ADB, "shell", "mkdir", "-p", RETROID_MODS], check=True)
-    subprocess.run([ADB, "push", src, RETROID_MODS + "/"], check=True, capture_output=True)
+    # only our files: the translation layer (translation.py --push) lives in the same romfs folder
+    dst = f"{RETROID_MODS}/{TID}"
+    subprocess.run([ADB, "shell", "rm", "-rf", f"{dst}/exefs"], check=True)
+    for d, _, names in os.walk(src):
+        rel = os.path.relpath(d, src)
+        subprocess.run([ADB, "shell", "mkdir", "-p", f"{dst}/{rel}"], check=True)
+        for n in names:
+            subprocess.run([ADB, "push", os.path.join(d, n), f"{dst}/{rel}/{n}"], check=True, capture_output=True)
     return f"{RETROID_MODS}/{TID}"
 
 

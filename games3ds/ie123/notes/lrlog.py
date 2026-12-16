@@ -2,11 +2,16 @@
 (hook.assemble forks; forking with the core loaded takes minutes).
 
     .venv/bin/python games3ds/ie123/notes/lrlog.py <state> <func> <frames> "<KEYS*n,...>" [reg] [--old] [--patch] [--force]
+
+Env W="0xADDR=0xWORD,..." writes extra words first. `reg` may be a sequence ("r1; ldr r1, [sp, #16]") ending in r1.
+In ina_main2 set CRO=2 (hook.word_at reads the right CRO).
 """
 import os, sys
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hook  # noqa: E402
+if os.environ.get("PAD"):   # cave elsewhere (the mod uses hook.PAD), e.g. PAD=0x42FC00 in the bss tail
+    hook.PAD = int(os.environ["PAD"], 0)
 
 
 class Rec:
@@ -28,6 +33,8 @@ from ie import make_emu  # noqa: E402
 emu = make_emu(st, new3ds="--old" not in sys.argv)
 for a, (o, w) in words.items():
     emu.write(a, w, 4)
+for kv in filter(None, os.environ.get("W", "").split(",")):
+    a_, v_ = (int(x, 0) for x in kv.split("=")); emu.write(a_, v_, 4)
 for a, v in rec.w.items():
     emu.write(a, v, 4)
 seq = []

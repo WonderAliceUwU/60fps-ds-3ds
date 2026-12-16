@@ -18,6 +18,29 @@ User data on the Retroid:
   (same format and Azahar version 2127.1) when the bench runs in New 3DS mode. Copies in
   `out/ie123/cst/`: 01 = VS screen Raimon-Zeus, 08/09/10 = FF final vs Zeus (2nd half/extra time).
 - No cheats file and no mod for this title yet.
+- Spanish translation (github.com/luishidalgoa/inazuma-eleven-123-spanish), **selective by the
+  player's choice: Spanish text and subtitled in-game cutscenes, Japanese voices and Japanese
+  openings**. The .3ds on the Retroid has an older one baked in (v3.0/v3.1 CROs; its archive.fa = that
+  version with the `op00*` openings Japanese). Since 2026-12-15 **v3.2 is layered on top as a mod**:
+  `notes/translation.py <japanese.3ds> <pack-1.0>` applies only archive.fa, the 4 CROs and
+  `import/sItxInazuma1.itx` (no `sound/` files = no dub) and puts the Japanese `movie/op00*.moflex` and
+  `movie/txt/op00*.dat` back inside archive.fa, plus the Japanese `movie/logo_l5.moflex` (v3.2's adds
+  a translation notice + credits screen after the logo, ~10 s; the player asked to drop them) (Level-5 "B123" container, parser in that script);
+  output `out/ie123/translation/romfs/`, pushed once with `--push` into `load/mods/<tid>/romfs/`.
+  `build_mod.py` takes ina_main1/2.cro from that layer when it exists (all patched words matched v3.2
+  unchanged), `--push` no longer deletes the whole mod folder (only `exefs/` and our files), and
+  `install()` links the layer for bench boots. Needs the untranslated Japanese decrypted dump
+  (player's, kept outside the repo) and `xdelta3` (brew). Pre-v3.2 mod kept in `out/ie123/mod_pre_v32/`.
+  Pushed 2026-12-15 (bench cold boot: all mod words, 60/60 swaps, Spanish text); player check pending.
+  **Boot opening (2026-12-15)**: the first opening is `movie/OP.moflex` (plays by itself after the
+  Level-5 logo, ~VBlank 900 of a cold boot; identical in v3.2 and the Japanese dump). Its song credits are not
+  in the video: they are the bottom-screen picture `menu/data_replace/title_movie_bg/ie99_title_movie_bg_b01.lzs`,
+  which v3.2 (and v3.1 on the Retroid's ROM, byte-identical) redraws in Spanish ("Tema del opening, «¡Qué
+  bien!»"). Japanese vs Spanish picture compared (`out/ie123/abshot/op_title_bg_before_after.png`, VBlank 1000):
+  **the player chose to keep it Spanish**, so it is not in KEEP_JP (the video is the same file either way).
+  `translation.py <jp.3ds> --keep-jp` re-applies the KEEP_JP files to the existing layer in place (no pack
+  needed, the font fix untouched, idempotent). Other v3.2 changes left translated on purpose: the
+  credits roll `menu/data_replace/staff_credit/*`, `menu/title.arc`, in-game cutscene `.dat` subtitles.
 
 ## Current status
 - **Where it stands (2026-12-11, end of session 2)**: patch v0 = IE1 field at 60 fps at the
@@ -100,6 +123,37 @@ User data on the Retroid:
   built, cold-booted (IE1, IE2) and pushed to the Retroid; not committed. Details in "twelfth session".
   Session 13 (2026-12-15): **regression fixed**: IE2 special moves froze between animations (VM30 stepped the match's
   special-move script at 30); VM30 now applies only in the adventure phase. Details in "thirteenth session".
+  Duel text (2026-12-15, side session): **duel panel names and condition text fit** with the v3.2 translation (its
+  known defect "el duelo sigue recortando los nombres"), IE1 and IE2: TEXTW (proportional advance for Latin text in
+  fixed-pitch boxes) + NAMEK (small font for the two team names). Bench before/after on `enc.st` (IE1) and
+  `out/ie123/ie2_enc.st` (IE2). Pushed 2026-12-15 20:58 (md5 checked). **IE1 fixed with the v3.2 CROs** (cold boot
+  to a duel: "Magos del machaque" fits). **IE2 NOT fixed with v3.2**: v3.2 rewrote IE2's layout loop (its own caves),
+  so TEXTW's site is never reached; the IE2 hooks are inert there (bench fix only on the old v3.1 CRO). Next: redo
+  IE2 on the v3.2 code. Details in "duel text". Player check of IE1 pending.
+  **IE2 duel text with v3.2 fixed (2026-12-15, second side session)**: v3.2's text mode draws each glyph at its
+  absolute x/y while the panel draws every glyph's sprite slot at its grid origin (+10 px per letter, names past 14
+  glyphs one line down). CELL/GAP/CONDK + PANEL in `ie2_match.py`, only for the panel's three calls. Bench
+  `ie2modenc.st`: "Raimon", "Los Plantaplanchas" on one line, "¡Mete el primer gol!" with natural spacing. Details in
+  "duel text", "IE2 v3.2 fix".
+  **Status/pause-menu letter gaps (player report 2026-12-15 22:00), measured 2026-12-16**: the screenshots are IE2; the
+  gaps come from v3.2's font data (word-piece ligature glyphs with blank columns inside, fixed cells and wrong charW for
+  its codes >= 0x88, digit left bearings), not from the mod's layout code. No code change kept. **Font fix done
+  2026-12-16 outside the repo** (`../ie123-traduccion-fixes/`, README "Sesión 3"; `fixfonts.py` -> `bcfnt.respace`):
+  pixel-only, FONT12 only. It squeezes the inner holes of v3.2's word pieces and centres the fullwidth '1'. That fixes
+  the menu labels and "219P"/"1746P"; "Sis tema" (a gap between two pieces) and the status names ("Mar k", FONT8
+  layout) are left as they are. archive.fa is rewritten but not yet on the Retroid.
+  **Follow-up 2026-12-16 (code, not built/pushed)**: FLOOR hook (IE2 0xA1FC50/0xA1FC68, IE1 0xAB856C/0xAB8584, `bl`
+  over the two `vcvt.s32.f32` of the slot-relative draw position, FPSCR RMode toward minus infinity for one `vcvtr`)
+  levels "Arietes Maníacos" (the glyphs past slot 14 no longer land 1 px lower) and evens 1 px jitter where v3.2
+  text runs past its slots (`out/ie123/abshot/ie2v32_status_floor.png`: IE2 before/after, IE1 with the patch).
+  LIGW tried again with v3.2's FONT8 widths and bearings made Latin-like (`bcfnt.fix_widths`, not wired in
+  fixfonts.py): "Kevin"/"Tod" right, "Jack" still "Ja dk" (`ie2v32_status_ligw_try2.png`); hook left commented out,
+  so the names stay as v3.2 has them. "Sis tema": three font variants tried (piece advance = ink end, = ink end + 1,
+  ink centred in the advance); none fixes it without breaking "Inventario"/"Estrategias": the menu writer's x is not
+  a plain sum of charW. Left as is. IE2 title-menu aliasing (player report, 2026-12-16): not a font and not v3.2: a 1-bit-alpha picture
+  (`btn_font` texture in `inazuma2/data_iz/a_title/title_b.arc`), identical in v3.1. Redrawn smooth outside the repo
+  (`../ie123-traduccion-fixes/`, README "Sesión 4", `tools/titlemenu.py`). Details in "duel text", "Player
+  report 2026-12-15 22:00".
 - **Next steps** (one per session):
   0. **User test on the Retroid, 2026-12-13** (mod pushed 2026-12-13 09:51: IE1 complete + IE2 matches):
      - IE2 matches look and play fine (live play, duels, special moves).
@@ -906,6 +960,122 @@ User data on the Retroid:
     lag frames (delta 3-8) whose position varies between runs, so compare durations (camera on -> +0x1EC), not
     absolute VBlanks.
 
+- **2026-12-15, duel text (side session): team names cut in the duel panel ("Condicion para ganar").**
+  - The "duel" is the random-encounter mini-match: top-screen panel with the condition text and two team-name boxes.
+    With the translation every Latin letter took a full-width cell ("R a i m o n"), so "Los Virtuosos del Gol" wrapped
+    and was cut ("Los Virtuo / del Gol") and "!Metele un gol al equipo rival!" ran off the box.
+  - Text layout function: IE1 0xAB7D24 (IE2 0xA1F408), method +8 of the text manager vtable (r0 = manager, r1 unused
+    style literal, r2 = ignored by the original, r3 = per-item style, stack: string, ..., buffer, box width/height in
+    px). Manager fields: +0x14 letter spacing, +0x18 line spacing, +0x24 font (0 big, 1 small), +0x28 pitch override.
+    Per character: advance sl = fixed pitch sb when sb > 0 (font table 0x264094 / style +8 / mgr+0x28; 10 here),
+    else the glyph width (0xA897E0 -> code.bin 0x223D48) through the original proportional path (w / scale - 2).
+    Wraps when x + sl > box width. Glyph widths (font 0 and 1, same units): i 2-3, l 2, r 4, u 6, a/e/o/s/space 7.
+  - The fan translation patches this function (caves at the end of ina_main1, e.g. 0xC20EC4/0xC20ED8/0xC20FA0): its
+    variable width only runs when the caller passes r2 = -1 (-2 = fixed 8), and only the callers it patched pass it.
+    Passing r2 = -1 at the duel calls changed nothing (sb = 10 still wins). Its -1 formula moves each glyph inside its
+    cell but keeps the cell (the uneven "Centr o campista ex cepcional" gaps in other screens come from there).
+  - Patch (patch60 `TEXTW`/`NAMEK`, ie2_match twins, `IE_TEXTW=0` = off): TEXTW on `movgt sl, sb` (IE1 0xAB834C, IE2
+    0xA1FA30): for bytes < 0x88 (ASCII and the translation's 0x81-0x87 two-byte Latin glyphs such as e-acute 0x83A0)
+    except '/', digits and ':', sl = width + 1 (font 0) or width / 2 + 1 (font 1), capped at sb. NAMEK replaces the
+    `blx ip` of the two name calls (IE1 0xBB5E50/0xBB5EF8 r2 = 0x31A/0x330, IE2 0xB6781C/0xB678C8) with a cave that
+    sets font 1 and pitch 10 on the manager for the call and restores both (FLAG + 0x40..0x4C); IE2's callers leave
+    the pitch 0, which sent font 1 down the squeezed original path ("Vrtuosos").
+  - Bench (`abshot.py enc.st "-*199,A*3,-*218" 420 --game 1 --old`; IE2 `out/ie123/ie2_enc.st`, IE_SAVEDIR=
+    save_ie2_1212, no input, VBlank 200): IE1 "Raimon" / "Pies ligeros" and the whole condition sentence in their boxes;
+    IE2 "Los Virtuosos del Gol" whole in the right box with room to spare. Gaps tried: +1 natural, +2/+3 too wide;
+    font 1 without the pitch override = too tight. Mod built on the v3.2 CROs (all original words matched).
+  - **v3.2 (IE2) differs**: the translation's v3.2 ina_main2 branches out of this function at 0xA1F584 (`bne
+    0xBFD710`: sb = 0, then 0xA1F640) and 0xA1F59C (font 0: `beq 0xBFD760`, r2 = -4 marker), changes 0xA1FB0C
+    (`subge` -> `subeq sl, #2`) and patches callers (e.g. near 0xB0C99C, via 0xBFD770). In a cold-boot state with
+    the mod (`ie2modenc.st`, scratch; IE_SAVEDIR=save_ie2_1212) the name calls go through NAMEK (lr 0xAC0C4C) but
+    0xA1FA2C is never executed: the glyph loop runs elsewhere. Redo IE2 from a disassembly of the v3.2 file
+    (`out/ie123/translation/romfs/cro/ina_main2.cro`, caves ~0xBFD700+); the bench dumps `ina_main1/2.mem` are
+    v3.1 (IE1's v3.2 function was unchanged where TEXTW hooks, the cold boot proves it).
+    The player reports v3.2 itself fixed the blog and the X-menu objective text but looks more aliased/blurry and
+    sometimes drops the last letters (v3.2's font `import/sItxInazuma1.itx` and layout, not this patch). Player's
+    IE2 save of 2026-12-15 20:40 copied to `out/ie123/save_ie2_1215` (IE_SAVEDIR) for that check.
+  - **IE2 v3.2 findings (first pass; fixed in "IE2 v3.2 fix" below)**: loaded v3.2 ina_main2 dumped from a mod cold-boot state to
+    `out/ie123/ina_main2_v32.mem` (mod words included). The glyph loop is the same (0xA1FA2C runs, our TEXTW `b` at
+    0xA1FA30 is there) but these boxes arrive with sb <= 0: v3.2's 0xA1F584 -> 0xBFD710 sets sb = 0 and jumps to
+    0xA1F640, past the pitch override (mgr+0x28), when the text-mode word [base - (0xFFF110AC - 0x24)] is nonzero.
+    So TEXTW's fixed-pitch branch never fires and NAMEK's pitch 10 is ignored. Per-glyph log at the join 0xA1FB1C
+    (`PAD=0x42FC00 CRO=2 lrlog.py <state> 0xA1FB1C 60 "-*60" "<reg seq>"`; r2 marker [sp+0xAC], r6 x, sl, char):
+    the left name (r2 0x396) and the condition text (r2 0x17?) are full-width SJIS (lead 0x81-0x83), advances sl
+    3-9 from the glyph width (sl == 1 path: sl = r0), x steps 9/9/4: the wide look comes from the full-width glyphs
+    (letter centered in a wide cell) and/or v3.2's own handling, not from the fixed pitch. NAMEK does switch the font
+    (names render small) but the gaps stay. Next: see how v3.2's variable-width (-1) branch narrows full-width Latin
+    (0xBFD658..0xBFD6B4: sl = cell - (4*cell - 3*w)/8, glyph moved right), and either pass r2 = -1 at the IE2 name and
+    condition calls (literal 0x396/0x3AC sites 0xB6780C/0xB678B8, condition caller lr 0xB5F88C) or hook the join to
+    use sl = w + 1 and no recentering for lead bytes 0x81-0x83. Bench: `out/ie123/ie2modenc.st` (mod cold boot at the encounter, v3.2 CROs loaded) = modboot
+    `--ie2 "...,enc:20000" <out>` (IE2 cold-boot script in modboot's docstring), IE_SAVEDIR=save_ie2_1212.
+    `lrlog.py` now takes `PAD=` (cave outside the mod's code.bin PAD; hook.callers allows it).
+  - **IE2 v3.2 fix (2026-12-15, second side session)**. Per-glyph log at the join 0xA1FB1C (scratch logger: char,
+    sl, r6, slot [sp+0x38], marker, x0 [sp+0xD0], width [sp+0xE8]) showed the layout was already proportional
+    (x steps = width + 1) yet the screen showed ~19 px per letter. Halving sl moved letters by only half the x change:
+    screen step = dx + 10. Cause: every glyph gets its own sprite slot ([sp+0x38], grid of W/8 columns, entries of
+    0x20 at r7) and the panel draws each slot at its grid origin, 8 units = 10 px apart. The original passes the
+    position relative to the slot (r3 = 1.25 * (x - 8 * column), y = 1.25 * (y - 8 * row), 0xA1FC1C..0xA1FC6C), but
+    v3.2's text mode ([base+0xEEF78] = 1: sb = 0, advance = raw glyph width, all unscaled) takes the absolute x/y
+    (`moveq r3, r6` / `streq r8, [sp, #4]` at 0xA1FC80). So every letter got +10 px, and a name of more than 14
+    glyphs (name box 112 units = 14 slots per row) went on in slot row 1 = one line down ("Los Plant / cha" was
+    really "Los Plantaplan" + "chas" one row lower, at the continuing x). Callers: names lr 0xAC0C4C (NAMEK), the
+    condition via 0xB0C8E8 (generic text-box routine, layout call 0xB0C9B0, r2 marker 0xB17) called from the panel
+    function at 0xB67768; 0xB5F888 (r2 0x222) is another text, not the condition.
+    Patch (`ie2_match.py`): PANEL = FLAG + 0x50, set by NAMEK (1, `namek_src(..., panel)`; IE1's cave is unchanged
+    without the argument) and CONDK (2, hook on the `bl 0xB0C8E8` at 0xB67768, lr kept in PANEL + 4 because the
+    callee reads stack arguments). CELL (0xA1FC7C, `cmp r1, #1`): in mode 1 with PANEL set, x = r6 - 10 * column,
+    y = r8 - 10 * row, condition + 6 px margin (v3.2's leading narrow '¡' (0x83AC, width 2) sat on the box border;
+    IE1 has the same, left alone). GAP (0xA1FA48, `cmp sl, #1`): in mode 1 with PANEL set and font 1, advance =
+    width - 1 (font 1 widths carry 2 px of bearing: 3 px gaps against 1-2 px in the condition's font 0). Other
+    mode-1 text is untouched (dialogs etc. may not draw by slot origin). Bench before/after:
+    `out/ie123/abshot/ie2v32_panel_150.png` / `_400.png` (left current mod, right fix; script
+    `shots.py`-style single run with all `bench_patches()` words written over `ie2modenc.st`).
+    Not covered: a condition long enough to need two lines, and boxes with more glyphs than slots (the layout stops
+    at the last slot: 0xA1FBC4 `bhi` to the end), not seen here.
+  - **Player report 2026-12-15 22:00 (Retroid screenshots `out/ie123/retroid_shots/`), measured 2026-12-16: the screens
+    are IE2, not IE1** (Caravana Inazuma, "Menu / Jugadores", team level 15). IE1 with v3.2 shows its own wording
+    ("Ordenes / Plantilla", "Nivel / Jug") and no defect on the bench (`out/ie123/ie1v32_menu.st`). IE2 bench:
+    `out/ie123/ie2v32_menu.st` (mod cold boot with the v3.2 CROs and the player's save, `IE_SAVESRC=save_ie2_1215
+    modboot.py --ie2 "mash:A:1100,-*100,mash:A:1500,-*60,X*3,-*150"`): pause menu open + team status on the top screen,
+    reproduces every reported gap. **None of it is the layout code; it is v3.2's font data.** Findings:
+    - Top-screen status (layout function, logged with `notes/glyphlog.py`, IE2 draw step 0xA1FCB4): text is not in
+      v3.2's mode 1 (the duel CELL bug does not apply): draw x = 1.25 * (x - 8 * column), same as the original.
+      Names: v3.2 encodes its Latin letters and two-letter ligatures as codes >= 0x88 ("Mark" = Ｍ + 0x99DA "ar" + ｋ,
+      "Jack" = 0xE66A "Ja" + 0xE253 "c" + 0xE04E "k") and its cave 0xBFD644/0xBFD7F4 (IE1 0xC20EC4) sends codes >= 0x88
+      to a fixed cell (0xBFD658: font 1 = 8 units = 10 px) while single Latin letters get round(charW / 1.25). So
+      after a ligature the next letter sits too far ("Mar k", "Ja ck", "To d"). Tried (LIGW, hook on 0xA1FB14 / IE1
+      0xAB8430 sending >= 0x88 outside the -1 mode to the width path): "Kevin" and "Tod" right, but "Jack" overlapped
+      ("Ja dk") because v3.2's own charW for those glyphs is wrong too ('c' 0xE253 charW 5 for 5 px of ink, Latin glyphs
+      have ink + 2) and "Mar k" stays (0x99DA "ar" charW 10 for 9 px). Reverted; before/after in
+      `out/ie123/abshot/ie2v32_status_ligw_try.png`. The "slant" of "Arietes Maniacos": its 16 glyphs overflow the 14
+      slot columns, the last two go to slot row 1 and land 1 px lower (y = trunc(1.25 * (2 - 8)) = -7 + 10 px row
+      origin, against 2 for row 0); "Titulo" measures level (bottoms all at the same row: the lowercase x-height reads
+      as a slope when upscaled).
+    - Pause menu labels and the Pasion/Amistad numbers are not drawn by the layout function but by code.bin's text
+      writer 0x206654 (called every VBlank from 0x250398; GetGlyph via vtable +0x40, width from 0x223D48). The labels
+      are proportional, and the gaps are INSIDE v3.2's word-piece glyphs: "Datos" = Ｄ + U+6979 "at" + U+8FE5 "os", and
+      the "at" bitmap (FONT12) has 4 blank columns between a and t; "Jugadores" = U+8EEB + U+7B98 + U+8CCD ("re", blank
+      columns between r and e) + U+5F0A "s". Same in the v3.2 and v3.1 sheets (not caused by fixfonts.py).
+      Numbers ("1746P", "219P") use the writer's fixed-width mode ([writer+0x48], cell [writer+0x38], glyph centered as
+      (W - charW) / 2 + left): v3.2's negative left bearings (U+FF11 '1': left -5, charW 4) cancel the centering, so each
+      digit is left-aligned in a 9 px cell and the narrow '1' leaves a hole ("1 746P", "21 9P").
+    - So the fix belongs with the font fix (`fixfonts.py`, outside the repo, archive.fa FONT12/FONT8): squeeze the
+      inner blank columns of v3.2's word-piece glyphs and set their charW/glyphW to ink + 2 (the Latin rule), and give
+      the fullwidth digits left = (charW - ink) / 2 style metrics for the fixed cells (check the proportional uses of
+      digits: "Jugadores 13", dialogs). Needs the list of codes v3.2 repurposed (a blank-column heuristic also catches
+      real kanji such as 川, 儿, 宀): take it from the translation's text tables or by diffing against the untranslated
+      Japanese font. Done 2026-12-16 outside the repo (see Current status). Two attempts made things worse:
+      changing charW (v3.2 applies its own per-pair offsets: "Inve ntario") and touching FONT8 (its pieces sit in
+      fixed cells).
+    - Tools: `notes/glyphlog.py` (per-glyph log at the layout draw step, `--ie2`, `--patch` = current sources' words
+      over the state, `--shot`; cave in the dead code.bin POOL 0x235000 because a cave in the ring's own bss page made
+      the JIT recompile on every store = the run hangs), `notes/memdump.py` (CRO dump as loaded: `out/ie123/
+      ina_main1_v32.mem` = IE1 v3.2 + mod), `modboot.py` takes `IE_SAVESRC=<save dir under out/ie123>`. Fonts in RAM:
+      `out/ie123/font/tools/fontram.py` with ver "layer" (the fixed sheets); blanking them blanks every text, menus
+      included (all of it is font-drawn).
+  - Not covered (other renderers, TEXTW does not touch them): letter-spaced names in the pause/status menus ("Ma rk",
+    "1 3 1 8 8 P") and the DUELO banner's player tags; the translation's -1 mode gaps. A session of its own.
+
 ## States (`states/`, not in git, cheats off)
 | State | Where |
 |---|---|
@@ -921,6 +1091,7 @@ User data on the Retroid:
 | `ie2_s01.st`, `ie2_s02.st`, `ie2_s03.st`, `ie2_s03b.st`, `ie2_s03c.st` | New 3DS, from the player's Retroid states of 2026-12-14 (`cst2st.py`): IE2 mini-match formation screen / statue terminal event / caravan event and its Parliament part (session 12) |
 | `ie2_pre.st` (`ie2_s01b.st` = the same + 600, scratch) | New 3DS: IE2 pre-match right after the stylus prompt, stadium flyover from VBlank 34 (session 12) |
 | `ie2_goal.st` | New 3DS: IE2 goal scene (Event3D) near the end of the ball-into-goal shot, then GOAL anim and celebration (from `ie2_celebration_mod60.cst`, session 12) |
+| `out/ie123/ie2v32_menu.st`, `out/ie123/ie1v32_menu.st` | New 3DS, mod cold boots with the v3.2 CROs: IE2 (save `save_ie2_1215`) caravan, pause menu open + team status; IE1 (save `save`) field, pause menu open (2026-12-16) |
 | `ie2_menu.st`, `ie2_ko.st`, `ie2_duel.st` | New 3DS, save `save_ie2_1212` (IE_SAVEDIR): hexagon menu / IE2 encounter live play after kick-off / live play then duel + special-move cutscene (see "seventh session, part 2") |
 
 Code patches on the bench: `notes/patchpace.py <state> <n> <keys> 0xADDR=0xWORD [--old] [--shot tag]`
@@ -966,6 +1137,17 @@ writes them right after load_state (before the JIT compiles them).
   watchpoint; `fpsobj.py` cSysFPS dump.
 
 ## Lessons
+- A bench cave must not share a guest page with data it writes every call (e.g. a ring buffer in the bss tail): the
+  JIT sees the store as self-modifying code, recompiles, and the run crawls (minutes per VBlank). Put the cave in dead
+  code.bin (patch60 POOL) and the buffer in the bss tail. Likewise compute patch words before the core starts.
+- Before patching text spacing, render the glyph bitmaps (`out/ie123/font/tools/bcfnt.py`): a translation's
+  "letter gap" can be inside one glyph (v3.2 draws "at", "re", "Ja" as single word-piece glyphs).
+- Text that looks "too big and spread out" in a translated Japanese game is usually a fixed per-character pitch made for
+  full-width glyphs: log the advance (pitch, glyph width, character, caller) inside the layout loop with an LR-logger
+  cave whose `reg` is a small instruction sequence, then give Latin bytes their glyph width. A font switch around one
+  call (save/set/restore the manager's fields in a cave that replaces the `blx`, stack untouched) shrinks one box only.
+- `hook.word_at` reads ina_main1 unless `CRO=2` is set: a logger hooked in ina_main2 without it re-executes a wrong
+  word and hangs the bench. A bench cave in the bss tail must not overlap `hook.BUF` (0x42F800-0x42FA08).
 - **A pacing hook on shared engine code needs a scope.** The event script VM serves both story scenes and the match's
   special-move scenes; VM30, meant for the story, broke the special moves. Gate such hooks on the phase they were
   measured in (ADVVB stamp from a phase-only call site) and re-measure every scene type the code serves.
@@ -1063,3 +1245,9 @@ writes them right after load_state (before the JIT compiles them).
   `period.py --force`; a static dialog at 60 adds swaps but no image.
 - `until ! pgrep -f name` in a background shell matches its own command line and never ends: wait on a
   file (`until [ -s out ]`) or `pgrep -f "Python.*name"`.
+- Text spaced wrong on screen while the layout's x looks right: change the advance and measure the screen step
+  (pixel columns of the screenshot). Here "step = dx + 10" showed a per-glyph sprite-slot origin added on top of an
+  absolute position, not a width problem.
+- Translated text over an untouched video: diff the whole archive.fa against the Japanese dump (sizes + bytes,
+  ~1 s with the B123 parser) instead of guessing names. Here the video and its .dat were Japanese and the text
+  was a separate bottom-screen picture (`title_movie_bg`) drawn under the movie.

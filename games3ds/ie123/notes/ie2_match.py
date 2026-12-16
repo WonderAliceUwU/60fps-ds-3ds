@@ -23,6 +23,7 @@ M2 = (0x009EC000, 0x00C8B000)
 MGR = 0x0857FAF8                # IE2 match manager
 FLAG, LPAR, DEC = P.FLAG, P.LPAR, P.DEC
 SCALE2 = P.FLAG + 0x18          # IE2: original move step (mgr+0x11904) and ball dt (mgr+0x11908), 0 until seen
+PANEL = P.FLAG + 0x50           # IE2: 1 during the duel panel's text calls (NAMEK, CONDK); +4 = CONDK's saved lr
 ON = os.environ.get("IE_IE2MATCH", "1") == "1"
 
 # name: (hook address, original word, how, cave source)
@@ -192,6 +193,89 @@ VM30 = os.environ.get("IE_VM30", "1") == "1"       # event script VM at 30 Hz wi
 CAM3D = os.environ.get("IE_CAM3D", "1") == "1"     # EVENT3D gate keyed on the camera anim (session 12)
 VT_TITLE2 = 0xC164AC
 VT_LOGO2 = 0xC161B8             # iz2_CMainLogoScreenDCBmp: its manager keeps updating under the title, skipped likewise
+if P.TEXTW:   # proportional Latin text (see patch60 TEXTW): same function, `movgt sl, sb` at 0xA1FA30
+    HOOKS["TEXTW"] = (0xA1FA30, 0xC1A0A009, "b", P.textw_src(0xA1FA30, 0xA1FB1C))
+    HOOKS["NAMEK"] = (0xB6781C, 0xE12FFF3C, "bl", P.namek_src(0xC01EB0, PANEL))   # duel team names, IE2 sites
+    ENTRIES["NAMEK2"] = (0xB678C8, 0xE12FFF3C, "bl", "NAMEK", 0)
+    # Translation v3.2 (2026-12-15): its text mode ([base+0xEEF78] = 1, set by its own caller patches) skips the
+    # fixed pitch (sb = 0), takes the raw glyph width as the advance and draws each glyph at the absolute x/y
+    # (`moveq r3, r6` / `streq r8, [sp, #4]` at 0xA1FC80), unscaled. But this function gives every glyph its own
+    # sprite slot ([sp+0x38], a grid of W/8 columns) and the duel panel draws each slot at its grid origin, 8 units
+    # = 10 px apart: the original subtracts the slot origin (x - 8 * column, scaled 1.25). So in the panel every
+    # letter got +10 px ("M e t e   e l"), and a name longer than one slot row (14 glyphs) went on in the next slot
+    # row, one line down ("Los Plant / cha"). PANEL (set by NAMEK and CONDK around the panel's three text calls,
+    # 0xB67768 condition, 0xB6781C/0xB678C8 names) makes
+    # CELL subtract the slot origin in px (x - 10 * column, y - 10 * row; the condition, PANEL = 2, 6 px in from the
+    # box border) and GAP narrow the small font (names) by 1 px (its widths carry 2 px of bearing: 3 px gaps against
+    # the condition's 1-2). Other mode-1 text untouched.
+    HOOKS["CONDK"] = (0xB67768, 0xEBFE945E, "bl", f"""
+        ldr r1, =0x{PANEL:X}
+        str lr, [r1, #4]                @ not on the stack: the callee reads its stack arguments
+        mov lr, #2                      @ 2 = condition (CELL: left margin)
+        str lr, [r1]
+        mov r1, #0x384                  @ the site's r1
+        bl 0xB0C8E8                     @ text box routine -> layout call at 0xB0C9B0
+        ldr r1, =0x{PANEL:X}
+        mov r2, #0
+        str r2, [r1]
+        ldr pc, [r1, #4]
+        .ltorg""")   # duel panel condition text ("Condicion para ganar"), same panel function as NAMEK
+    HOOKS["CELL"] = (0xA1FC7C, 0xE3510001, "b", f"""
+        cmp r1, #1                      @ v3.2 text mode
+        bne 0xA1FC8C
+        ldr r1, =0x{PANEL:X}
+        ldr r1, [r1]
+        cmp r1, #0
+        moveq r3, r6                    @ not the panel: as v3.2
+        streq r8, [sp, #4]
+        beq 0xA1FCB4
+        sub r1, r6, ip                  @ 8 * slot column (ip = x - 8 * column)
+        sub r3, ip, r1, asr #2          @ x - 10 * column
+        ldr r2, [sp, #0x38]             @ slot index
+        sub r2, r2, r1, lsr #3          @ row * columns
+        ldr r1, [sp, #0x44]             @ columns
+        mov ip, r8
+        cmp r1, #0
+        ble 2f
+    1:  cmp r2, r1
+        subge r2, r2, r1
+        subge ip, ip, #10               @ y - 10 * row
+        bge 1b
+    2:  str ip, [sp, #4]
+        ldr r1, =0x{PANEL:X}
+        ldr r1, [r1]
+        cmp r1, #2
+        addeq r3, r3, #6                @ condition: 6 px margin (v3.2's leading narrow glyph sat on the border)
+        b 0xA1FCB4
+        .ltorg""")
+    HOOKS["GAP"] = (0xA1FA48, 0xE35A0001, "b", f"""
+        cmp sl, #1                      @ v3.2 text mode: advance = glyph width
+        bne 0xA1FA54
+        mov sl, r0
+        ldr r1, =0x{PANEL:X}
+        ldr r1, [r1]
+        cmp r1, #0
+        ldrne r1, [r5, #0x24]           @ font
+        cmpne r1, #0
+        subne sl, sl, #1                @ panel, small font: 1 px narrower
+        b 0xBFD6B8                      @ v3.2's own next step
+        .ltorg""")
+    # Status screen with v3.2 (2026-12-16, player report "Mar k", "K evin", "Ja ck"; GAME.md "Player report
+    # 2026-12-15 22:00"). FLOOR: the slot-relative draw position (x - 8 * column, y - 8 * row, times 1.25) is
+    # converted toward zero. v3.2 text runs past its slots (negative values), so it rounds up there and down
+    # elsewhere: letters 1 px uneven, and the glyphs past the 14th of a row (slot row 1, y - 8 < 0) land 1 px lower
+    # ("Arietes Maníacos"). Round toward minus infinity instead (FPSCR RMode for one vcvtr, restored); equal for
+    # values >= 0, so the original layout is unchanged.
+    HOOKS["FLOOR"] = (0xA1FC50, 0xEEBD0AC0, "bl", P.FLOOR_SRC)
+    ENTRIES["FLOOR2"] = (0xA1FC68, 0xEEBD0AC0, "bl", "FLOOR", 0)
+    # LIGW (tried, off): v3.2 sends codes >= 0x88 (its letters and two-letter pieces in kanji code points) to a fixed cell
+    # (small font: 8 units = 10 px) unless its -1 mode recentres them. On the status screen's names (small font,
+    # other markers) a one-letter glyph after a piece sat 2-4 px too far. Outside mode 1 and the -1 marker,
+    # small-font codes >= 0x88 take the width path like Latin letters (needs v3.2's FONT8 widths fixed: charW =
+    # glyphW, done in fixfonts.py, ../ie123-traduccion-fixes/).
+    # Not hooked: with it (and v3.2's FONT8 widths/bearings made Latin-like) "Kevin" and "Tod" were right but "Jack"
+    # became "Ja dk" (bench 2026-12-16). Kept for the next try:
+    # HOOKS["LIGW"] = (0xA1FB14, 0xE51F3250, "b", P.ligw_src(0xA1FA44, 0xBFD658))
 if P.TITLE60:
     HOOKS["TITLE"] = (0xA2F0B0, 0xE3510000, "b", f"""
         ldr r2, [r0, #0x2C]
@@ -444,7 +528,7 @@ def _cached(name, fn):
     here = os.path.dirname(os.path.abspath(__file__))
     key = "|".join(f"{os.path.getmtime(os.path.join(here, f))}" for f in
                    ("ie2_match.py", "ie2_field.py", "compact.py", "patch60.py", "hook.py"))
-    key += "|" + os.environ.get("IE2_ONLY", "") + "|" + str(ON) + "|" + str(P.LIVE60) + "|" + str(FADE60) + "|" + str(CAM3D) + "|" + str(VM30)
+    key += "|" + os.environ.get("IE2_ONLY", "") + "|" + str(ON) + "|" + str(P.LIVE60) + "|" + str(FADE60) + "|" + str(CAM3D) + "|" + str(VM30) + "|" + str(P.TEXTW)
     cache = os.path.join(here, "..", "..", "..", "out", "ie123", f"ie2_match.{name}.json")
     try:
         c = json.load(open(cache))

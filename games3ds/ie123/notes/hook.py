@@ -57,7 +57,7 @@ def callers(emu, func, extra="", reg=None):
         .word 0x{orig:08X}
         ldr pc, =0x{func + 4:X}
         .ltorg""")
-    assert max(cave) < 0x259000, "cave too long"
+    assert PAD > 0x259000 or max(cave) < 0x259000, "cave too long"
     for a, w in cave.items():
         emu.write(a, w, 4)
     emu.write(func, branch(0xEA000000, func, PAD), 4)

@@ -915,6 +915,119 @@ def hex_words():
     return out
 
 
+# Proportional Latin text (2026-12-15, `IE_TEXTW=0` = off; IE2 twins in ie2_match.py). The text layout function
+# (IE1 0xAB7D24, method +8 of the text manager vtable) places one glyph per character with advance sl. When the font
+# has a fixed pitch sb > 0 (the duel panel's team-name boxes and "Condicion para ganar" text, other boxes), every
+# character takes sb (10) even if its glyph is 2-7 wide: made for full-width Japanese, it spreads the translation's
+# Latin text out and wraps or cuts long names. The fan translation's own variable width only runs for callers that
+# pass r2 = -1/-2 (an argument the original ignores), so these callers were left fixed. TEXTW, on `movgt sl, sb`:
+# for single-byte characters and the translation's two-byte Latin glyphs (lead byte < 0x88), the advance becomes the
+# glyph width (r0, from 0xA897E0) + 1 with font 0 ([mgr+0x24]), width/2 + 1 with the small font 1 (drawn smaller,
+# same width units), capped at sb. Digits, '/' and ':' keep the fixed pitch (number columns).
+# NAMEK: the duel panel's two team names (IE1 calls 0xBB5E50 / 0xBB5EF8) are drawn with the small font 1 instead of
+# font 0, so a long name ("Los Virtuosos del Gol") fits its box: the cave sets [mgr+0x24] = 1 (font) and
+# [mgr+0x28] = 10 (pitch override, so TEXTW spaces it) around the call and restores both (set once, never rewritten).
+TEXTW = os.environ.get("IE_TEXTW", "1") == "1"
+NAMEK_SAVE = FLAG + 0x40       # NAMEK: manager's font, caller's lr, manager, manager's pitch
+
+
+def textw_src(site, done):
+    """Cave for the `movgt sl, sb` at site (flags from `cmp sb, #0`): site + 8 = the variable-width path."""
+    return f"""
+        ble 0x{site + 8:X}
+        mov sl, sb
+        ldrb r1, [r4]                   @ current character (r1 is reloaded after the join)
+        cmp r1, #0x88
+        bhs 0x{done:X}
+        sub r1, r1, #0x2F
+        cmp r1, #0x0C                   @ '/', '0'-'9', ':' keep the fixed pitch
+        blo 0x{done:X}
+        ldr r1, [r5, #0x24]             @ font
+        cmp r1, #1
+        addne sl, r0, #1                @ font 0: glyph width + 1
+        asreq sl, r0, #1
+        addeq sl, sl, #1                @ font 1: width / 2 + 1
+        cmp sl, sb
+        movgt sl, sb
+        b 0x{done:X}"""
+
+
+# Called (bl) in place of a `vcvt.s32.f32 s0, s0` of the layout's slot-relative draw position: round toward minus
+# infinity (FPSCR RMode for one vcvtr, then restored); r0 is free at both sites. See ie2_match HOOKS["FLOOR"].
+FLOOR_SRC = """
+        vmrs r0, fpscr
+        push {r0}
+        bic r0, r0, #0xC00000
+        orr r0, r0, #0x800000           @ RMode 10: toward minus infinity
+        vmsr fpscr, r0
+        vcvtr.s32.f32 s0, s0
+        pop {r0}
+        vmsr fpscr, r0
+        bx lr"""
+
+
+def ligw_src(width_path, cell_path):
+    """Cave at the layout's `ldr r3, =0x264094; b <v3.2 cell path>` for codes >= 0x88: small-font text outside
+    v3.2's -1 marker and text mode 1 takes the width path instead (see ie2_match HOOKS["LIGW"])."""
+    return f"""
+        ldr r1, [sp, #0xA4]
+        cmn r1, #1
+        beq 1f
+        ldrb r1, [r5, #0x24]
+        cmp r1, #1                      @ small font only
+        bne 1f
+        ldr r1, =0x2A16D8
+        ldr r1, [r1]
+        ldr r3, =0xFFF11088
+        sub r1, r1, r3
+        ldr r1, [r1]
+        cmp r1, #1                      @ v3.2 text mode 1: as before
+        bne 0x{width_path:X}            @ width path, r0 = glyph width
+    1:  ldr r3, =0x264094
+        b 0x{cell_path:X}
+        .ltorg"""
+
+
+def namek_src(r1, panel=None):
+    """Cave called (bl) in place of `blx ip` (ip = layout method, r0 = text manager, r1 = r1 literal of the site).
+    panel (IE2): address of a word set to 1 during the call (ie2_match PANEL)."""
+    on = f"ldr r1, =0x{panel:X}; mov lr, #1; str lr, [r1]" if panel else ""
+    off = f"ldr r2, =0x{panel:X}; mov r3, #0; str r3, [r2]" if panel else ""
+    return f"""
+        ldr r1, =0x{NAMEK_SAVE:X}
+        str lr, [r1, #4]
+        str r0, [r1, #8]
+        ldr lr, [r0, #0x24]
+        str lr, [r1]
+        ldr lr, [r0, #0x28]
+        str lr, [r1, #0xC]
+        mov lr, #1
+        str lr, [r0, #0x24]             @ small font
+        mov lr, #10
+        str lr, [r0, #0x28]             @ pitch 10 (IE1 callers set it, IE2's leave 0): TEXTW sets the advance
+        {on}
+        ldr r1, =0x{r1:X}
+        blx ip                          @ stack arguments untouched
+        ldr r1, =0x{NAMEK_SAVE:X}
+        ldr r2, [r1, #8]
+        ldr r3, [r1]
+        str r3, [r2, #0x24]             @ font back
+        ldr r3, [r1, #0xC]
+        str r3, [r2, #0x28]             @ pitch back
+        {off}
+        ldr pc, [r1, #4]
+        .ltorg"""
+
+
+if TEXTW:
+    HOOKS["TEXTW"] = (0xAB834C, 0xC1A0A009, "b", textw_src(0xAB834C, 0xAB8438))
+    HOOKS["NAMEK"] = (0xBB5E50, 0xE12FFF3C, "bl", namek_src(0xC24E98))
+    ENTRIES["NAMEK2"] = (0xBB5EF8, 0xE12FFF3C, "bl", "NAMEK", 0)
+    HOOKS["FLOOR"] = (0xAB856C, 0xEEBD0AC0, "bl", FLOOR_SRC)          # status screen, see ie2_match FLOOR/LIGW
+    ENTRIES["FLOOR2"] = (0xAB8584, 0xEEBD0AC0, "bl", "FLOOR", 0)
+    # HOOKS["LIGW"] = (0xAB8430, 0xE51F3250, "b", ligw_src(0xAB8360, 0xC20ED8))   # tried in IE2, off (see there)
+
+
 OPS = {"bl": 0xEB000000, "b": 0xEA000000}
 OPS.update({"bl" + c: (i << 28) | 0x0B000000 for i, c in enumerate("eq ne cs cc mi pl vs vc hi ls ge lt gt le".split())})
 
