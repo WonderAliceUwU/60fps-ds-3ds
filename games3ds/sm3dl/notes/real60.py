@@ -8,8 +8,11 @@ import sm, patch60
 
 P, V = 0x17066458, 0x1706647C   # Mario pos / velocity in 1-1 (w11)
 VEL = [0x3EFB18, 0x3EFB50, 0x3EFB54, 0x3EFB58, 0x3EFB74, 0x3EFBDC, 0x3EFC4C, 0x3EFEB4,
-       0x3EFB1C, 0x3EFB34, 0x3EFB38]   # + run speed 22 (Y) and two more 22s read while running
-ACC = [0x3EFAF4, 0x3EFBC0, 0x3EFBD0, 0x3EFBE0, 0x3EFC18, 0x3EFC48, 0x3EFECC, 0x3EFED0]
+       0x3EFB1C, 0x3EFB34, 0x3EFB38,   # + run speed 22 (Y) and two more 22s read while running
+       0x3EFC40, 0x3EFC54,   # wall slide: fall cap 32 (0x1751E4), side speed cap 10 (0x174D80)
+       0x3EFC44]   # wall jump horizontal speed 15
+ACC = [0x3EFAF4, 0x3EFBC0, 0x3EFBD0, 0x3EFBE0, 0x3EFC18, 0x3EFC48, 0x3EFECC, 0x3EFED0,
+       0x3EFC3C]   # wall slide gravity 2.4 (0x175190)
 FRM = []   # 0x3EFF38 (getter +0x78) is NOT the jump hold (that is patch60 JHOLD); env FRM adds entries
 
 
@@ -18,7 +21,7 @@ FRM = []   # 0x3EFF38 (getter +0x78) is NOT the jump hold (that is patch60 JHOLD
 INTMUL = [(0x3EFB30, 2),   # run ramp: v += 22/60 per step (0x1A42E8)
           (0x3EFB40, 2), (0x3EFB44, 2),   # run counter [r4+0x34] up to 15, ratio count/3 (0x1A3AC0)
           (0x3EFB24, 2)]   # run frame threshold 5 (0x1A4028)
-SQRT = []   # per-step multipliers -> sqrt
+SQRT = [0x3EFB68]   # per-step multipliers -> sqrt: 0.88 = short-hop cut (0x18E29C)
 
 
 def apply_table(emu, vel=VEL, acc=ACC, frm=None):

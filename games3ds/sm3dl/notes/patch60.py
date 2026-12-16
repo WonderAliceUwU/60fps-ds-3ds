@@ -3,7 +3,7 @@ build("v0")   : frame interval 1 (logic every VBlank, 2x speed). Reference only.
 build("real") : v0 + "real 60" rescale hooks (logic every VBlank at the original speed).
 Caves live in the text padding after 0x3A1784 (zeros up to 0x3A2000); variables in the free tail
 of the last bss page (bss ends 0x431058; VARS 0x431800..0x432000)."""
-import os, sys, struct
+import os, sys, struct, math
 sys.path.insert(0, os.path.dirname(__file__))
 import sm
 
@@ -79,6 +79,9 @@ def build(variant="v0"):
     # JHOLD: Mario's jump hold (object [r4+8]: limit 5, count; 0x18FD44(o, held) counts while A is
     # held, release ends it). Count only on even VBlanks: the hold lasts 10 VBlanks as on 30 fps.
     b.hook(0x18E23C, "ldr ip, vars\nldr ip, [ip]\nand ip, ip, r1\ntst ip, #1\nbleq 0x18FD44", pool=vars_)
+    # JCUT: releasing A early: while vy > 20.0 (literal at 0x18E280), vy *= [0x3EFB68]=0.88 per
+    # step (0x18E29C). Threshold in Mario's halved units -> 10.0; 0.88 -> sqrt in real60.SQRT.
+    b.hook(0x18E280, "ldr r1, ten", pool="ten: .word 0x41200000")
     # AIR: Mario's air control 0x18E3A8. Ramp f += (1-f)*t/[0x3EFB64](30), t = VBlanks in the air
     # now -> divisor x4; accel terms (max speed 14 * f / [0x3EFB60](4) at 0x18E4AC, second term at
     # 0x18E52C) are per-VBlank in half units with 14 already halved by the table -> divisor x2.
@@ -94,6 +97,18 @@ def build(variant="v0"):
     # 0x2694A4(actor, speed s0) also uses the speed for its end-of-rail correction: s16 x0.5 too.
     b.hook(0x260FE0, "vldr s2, half\nvmul.f32 s0, s0, s2\nvadd.f32 s0, s1, s0", pool="half: .word 0x3F000000")
     b.hook(0x2694B0, "vldr s16, half\nvmul.f32 s16, s0, s16", pool="half: .word 0x3F000000")
+    # TREE: jump off a tree/pole 0x1779F8: velocity = normalize(away + 3*up) * 45.0 (literal
+    # 0x177B58), in Mario's halved units -> 22.5.
+    b.put(0x177B58, ".float 22.5")
+    # Climbing a tree/pole 0x177BE8: height [+0x18] += 10.5 or 7.0 per step (literals 0x177D70/74,
+    # picked by 0x26DB98; negated going down) -> x0.5.
+    b.put(0x177D70, ".float 5.25\n.float 3.5")
+    # Sliding down it 0x177370: speed [+0x20] = 17.0 (0x177508), then *0.99 per step (0x177514),
+    # height -= speed -> 8.5 and sqrt(0.99).
+    b.put(0x177508, ".float 8.5")
+    b.put(0x177514, ".float %r" % math.sqrt(0.99))
+    # Tightrope sway [+0x134] *= 0.85 per step (0x224478, literal 0x2244FC) -> sqrt(0.85).
+    b.put(0x2244FC, ".float %r" % math.sqrt(0.85))
     # ROPE: Mario's launch off the tightrope 0x224500: velocity = side*5 + up*48 (+ dir*18 when
     # fast), literals 0x224850/54/58 in Mario's (halved) velocity units -> x0.5.
     b.put(0x224850, ".float 2.5\n.float 24.0\n.float 9.0")

@@ -36,10 +36,12 @@ Delete the folder `0004000000053F00` from `Azahar/load/mods/`.
 
 ## What runs at 60
 - Title screen, intro and World 1 map.
-- World 1-1: Mario walking, running and jumping (also from the tightrope), Goombas, the level clock,
-  the fish and coins in the river, animations.
-- Not checked yet: the rest of World 1 and later worlds, particles and effects, and Mario's other
-  moves (long jump, crouch, ground pound, wall jump, Tanooki suit).
+- World 1-1: Mario walking, running and jumping (short and full jumps), walking along the tightrope
+  and jumping off it, sliding down walls and wall jumps, climbing up and sliding down trees and
+  jumping off them, Goombas, the level clock, the fish and coins in the river, the checkpoint flag,
+  animations.
+- Not checked yet: the rest of World 1 and later worlds, the goal pole, particles and effects, and
+  Mario's other moves (long jump, crouch, ground pound, Tanooki suit).
 
 ## Known issues
 - Climbing onto the tightrope plays twice as fast.

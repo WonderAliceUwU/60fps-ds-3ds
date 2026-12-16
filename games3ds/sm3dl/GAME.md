@@ -81,7 +81,7 @@ EUR v1.0, product CTR-P-AREP, title `0004000000053F00`, no update. ROM `roms/Sup
     already gives 60 rendered images at exact original logic.
 - **2026-12-16, real 60 Phase 1 (the player found the interpolated mod "does not feel good").**
   Global hooks in `patch60.build("real")` + Mario's table (`real60.py` VEL/ACC) + code.bin data,
-  built by `notes/build_real.py` into `out/sm3dl/mod_real/0004000000053F00/exefs/code.ips` (rebuilt after the player's first test: sha256 76d22dce...)
+  built by `notes/build_real.py` into `out/sm3dl/mod_real/0004000000053F00/exefs/code.ips` (rebuilt after the player's second test: sha256 ba9ceed9...)
   (no exheader; `out/sm3dl/mod` untouched). Convention: logic every VBlank; generic actor
   velocities keep their per-30 Hz-step units and the integrator moves by half of them; Mario's
   velocities are halved in the table (his own integrator 0x1311BC). Hooks (all A/B'd with
@@ -150,6 +150,23 @@ EUR v1.0, product CTR-P-AREP, title `0004000000053F00`, no update. ROM `roms/Sup
     `ab60.load` treats a `.cst` as "mod on" and builds the original side by writing every mod word
     back (table included). Not fixed yet: getting onto the tightrope plays 2x fast (~12 VBlanks
     instead of ~24).
+- **2026-12-16, player test of real 60 #2** (Retroid slots 1-3, saved with the mod: checkpoint
+  flag, tree, wall). Pulled to `out/sm3dl/cst/s0N.cst`, bench copies `s0N_b.cst` via
+  `notes/cstfix.py`. Fixed and A/B'd:
+  - Wall slide: gravity 2.4 (0x3EFC3C, read at 0x175190) x0.25, fall cap 32 (0x3EFC40) and side
+    cap 10 (0x3EFC54) x0.5; wall jump side speed 15 (0x3EFC44) x0.5. Slide and wall-jump arc now
+    track the original (apex 353 vs 374 after the slide, same horizontal distance).
+  - Short hop (A released early, 0x18E26C): vy *= [0x3EFB68]=0.88 per step while vy > 20.0
+    (literal 0x18E280) -> sqrt(0.88) and 10.0. Apex -820.5 vs -819.3 (was ~30 units higher).
+  - Tree/pole 0x1779F8 jump-off: velocity = normalize(away + 3*up)*45 (0x177B58) -> 22.5; climb
+    0x177BE8: height += 10.5/7.0 per step (0x177D70/74) -> x0.5 (identical climb); slide down
+    0x177370: speed 17 (0x177508) *0.99 per step (0x177514) -> 8.5, sqrt(0.99) (within 0.25 units).
+  - Tightrope sway [+0x134] *= 0.85 per step (0x2244FC) -> sqrt(0.85). Walking along the rope
+    already ran at the original speed thanks to the rail fix (it advances through 0x260E68).
+  - Checkpoint flag (slot 1, already raised in that state): the flag and scene match the original
+    over 300 VBlanks idle; the touch sequence itself was not exercised.
+  - Still open: getting onto the tightrope (~2x; Mario's position comes from the rope's matrix,
+    0x2244A0), Goomba charge 8 VBlanks early.
 - Next: the player tries `out/sm3dl/mod_real` (copy the folder to `Azahar/load/mods/`, replacing
   the interpolated one) on the Retroid in 1-1; then per-actor fixes for what drifts (Goomba
   charge delay, getting onto the tightrope, particles), Mario's other moves (long jump, crouch, ground
@@ -226,6 +243,10 @@ patches like v0).
   integrator, add/scale velocity helpers, the state-machine step accessors, the clock), then A/B
   one actor at a time with the same input from the same state. The Goomba matched after the
   shared hooks alone; Mario needed three specific sites (jump hold, air control, his table).
+- Hard-coded speeds live in literal pools right after each state function: list the `vldr [pc]`
+  floats of the function's neighbourhood and look for the per-step value you measured.
+- `frames_ab.py` steps the input lazily: `tabreads_steps.steps()` sets `emu.stick` while it is
+  iterated, so never `list()` it first.
 - An actor whose position isn't driven by velocity may ride a rail: look for the rail advance
   (coord += speed) before hunting per-actor code; one hook fixed the fish and the coin chain.
 - A Retroid `.cst` from a newer Azahar build loads on the bench once the header's build hash and

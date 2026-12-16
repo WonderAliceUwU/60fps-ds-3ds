@@ -1,4 +1,4 @@
-"""Frame dumps of the same state, original and patched, no input: frames_ab.py <state|.cst> <n> <tag>
+"""Frame dumps of the same state, original and patched, optional input script: frames_ab.py <state|.cst> <n> <tag> ["<steps>"]
 -> out/sm3dl/fab_<tag>_{0,1}.npy (gray top screens, one per VBlank)."""
 import os, sys, subprocess
 import numpy as np
@@ -10,8 +10,9 @@ def side(st, patched, n, out, script):
     import ab60, tabreads_steps as T
     emu = ab60.load(st, patched)
     fr = []
-    ks = list(T.steps(emu, script)) if script else [None] * n
-    for k in ks[:n] + [None] * max(0, n - len(ks)):
+    import itertools
+    # steps() sets emu.stick while it is iterated: consume it lazily, one step at a time
+    for k in itertools.islice(itertools.chain(T.steps(emu, script) if script else (), itertools.repeat(None)), n):
         emu.step(k)
         data, w, h, pitch = emu.fb
         a = np.frombuffer(bytes(sm.screens(emu)[0]), dtype=np.uint8).reshape(h // 2, pitch)[:, :w * 4]
