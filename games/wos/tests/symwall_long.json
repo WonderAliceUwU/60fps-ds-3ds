@@ -1,0 +1,112 @@
+{
+ "description": "symbiote wall (player state 1): hold RIGHT and long held jumps (B 12 steps every 16). The second jump off the symbiote uses T+0x78 (vy 0x2000), the patch had it unscaled and climbed to ~981000 (original ~540000). Contacts shift by half a step, so the point check uses tolerance 0.5; max height over 240 steps: original 540000, patch 552000",
+ "state": "states/symwall.dst",
+ "frames": 480,
+ "inputs": [
+  [
+   0,
+   240,
+   "RIGHT"
+  ],
+  [
+   0,
+   12,
+   "B"
+  ],
+  [
+   16,
+   12,
+   "B"
+  ],
+  [
+   32,
+   12,
+   "B"
+  ],
+  [
+   48,
+   12,
+   "B"
+  ],
+  [
+   64,
+   12,
+   "B"
+  ],
+  [
+   80,
+   12,
+   "B"
+  ],
+  [
+   96,
+   12,
+   "B"
+  ],
+  [
+   112,
+   12,
+   "B"
+  ],
+  [
+   128,
+   12,
+   "B"
+  ],
+  [
+   144,
+   12,
+   "B"
+  ],
+  [
+   160,
+   12,
+   "B"
+  ],
+  [
+   176,
+   12,
+   "B"
+  ],
+  [
+   192,
+   12,
+   "B"
+  ],
+  [
+   208,
+   12,
+   "B"
+  ],
+  [
+   224,
+   12,
+   "B"
+  ]
+ ],
+ "watch": {
+  "x": [
+   "022A4EA0",
+   "s32"
+  ],
+  "y": [
+   "022A4EA4",
+   "s32"
+  ]
+ },
+ "relative": [
+  "x",
+  "y"
+ ],
+ "count": {
+  "limiter": "020067BC"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 12,
+ "screenshots": [
+  470
+ ],
+ "tolerance": 0.5
+}

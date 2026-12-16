@@ -82,6 +82,51 @@ ledge (y 82045); old codes: it went to y 123000 (ceiling).
   then add back 1 on odd G: it only counts on even steps). Without it the enemy stopped chasing
   and jumped 5 steps early and missed the ledge.
 
+## Round 2 (second Retroid check of 16ff08e)
+The player reported a camera regression, the yoyo impulse and the symbiote wall again.
+
+### Intro camera zoomed in (regression): FIXED
+State `states/intro.dst` (cold boot from `title.dst` through the opening comic, made by script,
+cheats off), test `tests/intro_web.json` (camera object `0x022B25B4`, value +0x128 = `0x022B26DC`).
+In this scene the controller `0x0207D4BC` gets A=8, B=32, so the spring term
+d*FX_Div(min(A,B), 0x5000) uses a constant of 1. The cave at `0207D5D4` divided that constant by
+4 and truncated it to 0: the camera barely moved and stayed close to Spider-Man. Now the
+constant is left alone and the product is divided instead: `0207D5D4` restored (`EB01F499`),
+`0207D5FC` -> cave `02370770` (`asr r1,r1,#2; adds r1,r2,r1; bx lr`, flags kept for the `bpl`
+after it). The yoyo camera test still passes (9.2 %).
+
+### Intro scene ran ahead: camera track nodes (partly FIXED)
+The scripted camera of the intro is a path object (class at 0x02075718, here `0x022B2808`) whose
+node duration +0x1C (steps, from the node data) is decremented at `02075A8C`. It ran at double
+speed, so every camera event came about 2x early. `02075A8C` -> `bl 023707C0` (the enemy AI
+cave: decrement only on even G). `intro_web.json`: 45 % -> 1.8 %. The camera and the hero now
+match the original by step.
+NOT fixed: the three shadows (symbiotes) that cross the screen still move about 2x fast. They are
+not path objects of this class (0x022A8E94/0x022A97F4/0x022AA154 are, but they are static). They
+appear about step 184 of `intro.dst` (original).
+
+### Yoyo, first impulse: not reproduced
+`tests/yoyo_descend.json` (hold B to hang, a short DOWN to drop along the web, then RIGHT) and
+`tests/yoyo.json` match the original per step (x 3.7 %, y a half-step offset at the drop), and
+the hang/yoyo screenshots are identical. `yoyo.dst` starts already hanging, so the start of the
+yoyo itself is not covered: a melonDS state saved just before the yoyo starts is needed.
+
+### Symbiote wall still too high: FIXED
+The sweep of jump rhythms (RIGHT held, B held H steps every P) found it: with long holds (P=16,
+H=12) the patch reached y 981000 against 540000. Two table values of the wall-jump code were not
+scaled:
+- The jump off a wall sets vy at `0x020C04A8` from T+0x8C (0x3999, already 0x1CCD) or, for the
+  second jump of a chain (`0x02060434` returns 0), from **T+0x78** (`0213426C`, 0x2000): now
+  0x1000. Only reader.
+- Wall-jump apex window (`0x020BFBD4` and its twin `0x020BFD6C`, states 0xF/0x12): if
+  T+0x28 <= vy <= T+0x34 then vy = T+0x74. T+0x28 was halved (0x1600) but **T+0x34**
+  (`02134228`, 0x3000) and **T+0x74** (`02134268`, 0xC00) were not, so a fresh wall jump fell in
+  the window at once and got 0xC00 per step (2x the original). Now 0x1800 and 0x600.
+Max height over 240 steps, original / patch: P16 H12 540/552, P6 H3 540/526, P8 H4 472/474,
+P12 H9 553/562, P20 H15 556/559, P24 H20 559/562, P10 H7 540/544, P32 H28 540/553 (thousands).
+New test `tests/symwall_long.json` (P16 H12). With the old values the 8/4 rhythm even reached a
+collectible on a ledge that the original never reaches.
+
 ## Helper scripts (games/wos/notes/)
 - `melon_import.py`: melonDS state -> clean DeSmuME bench state (see above).
 - `fastvals.py` + `fastcmp.py`: record a RAM range every game step in both versions and list the

@@ -1,0 +1,21 @@
+{
+ "description": "intro after the opening comic (cold boot from title.dst): Spider-Man drops on his web and hangs; watch the camera controller value (object 0x022B25B4 +0x128, closes in from -163840 to 0)",
+ "state": "states/intro.dst",
+ "frames": 480,
+ "inputs": [],
+ "watch": {
+  "cam": [
+   "022B26DC",
+   "s32"
+  ]
+ },
+ "count": {
+  "limiter": "020067BC"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 6,
+ "screenshots": [],
+ "tolerance": 0.25
+}

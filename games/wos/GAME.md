@@ -13,12 +13,20 @@ Mac workshop.
   the player's check on the Retroid: symbiote wall climb with repeated held jumps, yoyo + direction
   too fast, crate pickup/throw too fast, enemy jump too high. Details, addresses and tests:
   `notes/retroid_bugs_2.md`.
+- 2026-12-16 (round 2, 230 codes, 13 parts): the player's check of 16ff08e found the intro camera
+  zoomed in (regression of the camera spring cave) and the symbiote wall still too high. Both
+  fixed (camera spring divided after the product, intro camera track nodes counted on even steps,
+  wall-jump table values T+0x34/T+0x74/T+0x78 halved). Open: the shadows of the intro still move
+  2x fast; the yoyo "first impulse" was not reproduced (needs a state saved before the yoyo).
+  Pending the player's check on the Retroid.
 
 ## States
 | State | What it is |
 |---|---|
 | `title.dst` | title screen (made by script) |
 | `nav.dst` | start of the tutorial ("Press + to move"), full health (made by script) |
+| `intro.dst` | right after the opening comic, Spider-Man about to drop on his web (made by script from `title.dst`) |
+| `yoyo_ground.dst` | `yoyo.dst` after dropping to the ground (made by script) |
 | `symwall.dst`, `yoyo.dst`, `crate.dst`, `enemyjump.dst` | the player's melonDS states 1-4 of 2026-12-16 converted with `notes/melon_import.py` (cheats-off RAM, no sound). See `notes/retroid_bugs_2.md` |
 
 States 1, 2, 7, 9 and 10 from the history were DeSmuME-on-Windows states and are not here.
@@ -34,6 +42,9 @@ States 1, 2, 7, 9 and 10 from the history were DeSmuME-on-Windows states and are
 | `0x0207D4BC` | camera "approach target" controller (object `0x022B2570`) | fastvals.py |
 | `0x02139798` | thrown-prop parameter row (gravity +0x24, drag +0x2C) | watchpoint |
 | enemy brain +0x7C | AI countdown, now counts on even steps (cave `023707C0`) | watchpoint |
+| T+`0x28`/`0x34`/`0x74` | wall-jump apex window: if T+0x28 <= vy <= T+0x34 then vy = T+0x74 (`020BFBD4`, `020BFD6C`); all three must be halved | sweep of jump rhythms + watchpoint |
+| T+`0x78` (`0213426C`) | vy of the second chained wall jump (first one: T+0x8C) | watchpoint on vy |
+| path object (class `0x02075718`) | scripted camera track; node duration +0x1C decremented at `02075A8C` (now on even steps) | counter search |
 | `0x02370740`-`0x0237084B` | new caves (see `notes/retroid_bugs_2.md`) | |
 
 - On DeSmuME 0.9.12 (Mac) the patched tutorial runs at **~43 steps/s, not 60**. The player confirms the
@@ -56,6 +67,13 @@ States 1, 2, 7, 9 and 10 from the history were DeSmuME-on-Windows states and are
    both versions and list what runs faster with the patch; then `who.py` finds the writer.
 5. **Bench states saved at 60 fps carry counters counted at 60.** Reset them (or start fresh)
    before comparing timings.
+
+6. **Divide the product, not the constant.** A small multiplier (FX_Div result 1) divided by 4
+   becomes 0. Scale after the multiplication, where the precision still exists.
+7. **Sweep the input rhythm.** One input pattern hid the wall bug; a sweep of held-jump rhythms
+   (`P`, `H`) showed 981000 vs 540000 at once. Measure max height per rhythm, not one trace.
+8. **A value window needs all its edges scaled.** "if lo <= v <= hi then v = c": halving lo only
+   moves every fresh value into the window.
 
 ## To do
 - See section 6 of `notes/windows_history.md`.
