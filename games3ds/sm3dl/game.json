@@ -1,0 +1,13 @@
+{
+  "name": "Super Mario 3D Land",
+  "gameid": "0004000000053F00",
+  "status": "wip",
+  "completion": 30,
+  "summary": "EUR v1.0: real 60 fps (game logic every VBlank at the original speed) as an Azahar mod: animations, level clock, shared actor movement and timers halved, Mario's constants rescaled. World 1-1 measured on the bench; being tested on the Retroid. An earlier interpolated build (port of AlonBorodAHub's USA patch) is kept as a fallback.",
+  "known_issues": [
+    "Only the title, the intro and World 1-1 checked so far",
+    "Coins jumping out of the river are out of phase; the Goomba charge starts a few frames early",
+    "Particles, camera smoothing, platforms and Mario's other moves (long jump, ground pound, wall jump, Tanooki) not checked yet"
+  ],
+  "status_note": "Real 60 work. Thanks to AlonBorodAHub: the interpolated fallback ports their [Super Mario 3D Land native 60 FPS preview](https://github.com/AlonBorodAHub/mario-3d-land-60fps) (USA Rev 1)"
+}
