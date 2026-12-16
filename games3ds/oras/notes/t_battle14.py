@@ -41,7 +41,8 @@ ref = Image.open(REF).convert("RGB") if mode != "ref" else None
 hit = None
 for f in range(frames):
     if mode == "patch":
-        emu.write(Q.FLAG, 0, 1)
+        if not hasattr(Q, "CODE_ENABLER"):  # builds before VBL's own enabler: emulate the cheat
+            emu.write(Q.FLAG, 0, 1)
     emu.step(plan[f] if f < len(plan) else None)
     if ref is not None and hit is None and f >= len(plan):
         emu.screenshot(tmp)

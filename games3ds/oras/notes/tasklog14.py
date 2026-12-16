@@ -1,6 +1,6 @@
 """v1.4 bench: which battle view tasks run, VBlank by VBlank (original, or --patch).
 Hooks the task runner's `blx r2` (TASK site 0x3A7980) with a bl to a logging cave in rodata
-padding (0x5EBC40, bench only) that appends r2 (task fn) to a ring in the free BSS page tail
+padding (0x5EBF80, bench only) that appends r2 (task fn) to a ring in the free BSS page tail
 (0x6AE700), then tail-calls r2 (or, with --patch, jumps to the patch's TASK cave: the log then
 counts every call, run or skipped). Prints per task fn: first/last VBlank and call count.
 
@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 import emu14  # noqa: E402
 import patch60 as P10  # noqa: E402
 
-RING, CAVE, SITE = 0x006AE700, 0x005EBC40, 0x003A7980
+RING, CAVE, SITE = 0x006AE700, 0x005EBF80, 0x003A7980
 
 
 def bl_target(addr, word):
@@ -41,7 +41,8 @@ if patch:
     excl = set(os.environ.get("EXCL", "").split(","))
     names = [n for n in Q.HOOKS if n not in excl]
     apply14(emu, names)
-    tail = "b     %#x" % bl_target(SITE, Q.layout(names)[1]["TASK"][2])
+    if "TASK" in Q.HOOKS:  # builds with the TASK hook: chain to its cave
+        tail = "b     %#x" % bl_target(SITE, Q.layout(names)[1]["TASK"][2])
 src = f"""
     push  {{r0, r1}}
     ldr   r0, ={RING:#x}
@@ -59,7 +60,7 @@ emu.write(SITE, P10.branch(0xEB000000, SITE, CAVE), 4)
 emu.write(RING, 0, 4)
 seen = collections.OrderedDict()
 for f in range(n):
-    if patch:
+    if patch and not hasattr(Q, "CODE_ENABLER"):  # builds before VBL's own enabler: emulate the cheat
         emu.write(Q.FLAG, 0, 1)
     emu.step(plan[f] if f < len(plan) else None)
     k = emu.read(RING)

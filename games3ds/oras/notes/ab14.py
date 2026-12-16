@@ -62,7 +62,8 @@ def apply14(emu, names=None, bases=None):
         else:
             emu.write(at, new, 4)
         done.append(name)
-    emu.write(Q.ENABLE, 1, 4)
+    if not hasattr(Q, "CODE_ENABLER"):  # builds before VBL's own enabler: emulate the cheat
+        emu.write(Q.ENABLE, 1, 4)
     return done, sites
 
 
@@ -74,7 +75,7 @@ def child(mode, state, keys, frames, addr, every):
     done, sites = apply14(emu) if mode == "patch" else ([], [])
     vals = []
     for i in range(frames):
-        if sites:
+        if sites and not hasattr(Q, "CODE_ENABLER"):
             emu.write(Q.FLAG, 0, 1)
         emu.step(keys)
         if i % every == every - 1:

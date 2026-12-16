@@ -2,10 +2,11 @@
 
 The mod built by `build_mod.py --v14` contains patched game files (CROs), which are not published.
 Azahar applies `romfs_ext/<file>.bps` to files at the RomFS root (all ORAS CROs are there), so the
-release is the mod folder with BPS patches instead of CROs, ready to copy, plus the cheat:
+release is the mod folder with BPS patches instead of CROs, ready to copy, and nothing else:
   release14/000400000011C400/exefs/code.ips              (our own code: hooks and caves)
   release14/000400000011C400/romfs_ext/<name>.cro.bps    (BPS against the v1.4 CROs)
-  release14/000400000011C400.txt                         (cheats file: the enabler)
+No cheat: code.ips switches itself on (patch60_14.VBL: 60 Hz in field/battle and the covered
+cutscenes, R held = 30), so the folder alone is the whole mod, like Inazuma's.
 Every BPS is checked by applying it to the source CRO (out/oras14/cro/, see port14.py --extract).
 
     .venv/bin/python games3ds/oras/notes/make_release14.py
@@ -27,7 +28,6 @@ TID = "000400000011C400"
 MOD = os.path.join(ROOT, "out", "oras14", "mod")
 CRO14 = os.path.join(ROOT, "out", "oras14", "cro")
 REL = os.path.join(ROOT, "games3ds", "oras", "release14")
-TITLE = "[60 fps (needs the 60 fps mod in load/mods), v1.4, hold R for 30]"
 
 
 def main():
@@ -47,9 +47,9 @@ def main():
             raise SystemExit(f"{name}: BPS check failed")
         open(os.path.join(dst, "romfs_ext", name + ".bps"), "wb").write(patch)
         print(f"{name}.bps {len(patch)} bytes (checked, source crc32 {zlib.crc32(src):08x})")
-    enabler = open(os.path.join(MOD, "enabler.txt")).read().splitlines()
-    cheat = [TITLE, "*citra_enabled"] + enabler[1:]
-    open(os.path.join(REL, TID + ".txt"), "w").write("\n".join(cheat) + "\n")
+    old = os.path.join(REL, TID + ".txt")  # the cheat of earlier releases is no longer needed
+    if os.path.exists(old):
+        os.remove(old)
     print("code.ips", os.path.getsize(os.path.join(dst, "exefs", "code.ips")), "bytes")
 
 

@@ -16,27 +16,25 @@ see "What runs at 60".
 2. Copy the folder `000400000011C400` to the device, into `Azahar/load/mods/` (create the `load`
    and `mods` folders if they don't exist). You should end up with
    `Azahar/load/mods/000400000011C400/exefs/code.ips` and `Azahar/load/mods/000400000011C400/romfs_ext/`.
-3. Add the cheat: copy the file `000400000011C400.txt` into `Azahar/cheats/`. (This replaces any
-   other cheats you had for this game. To keep them, open the game's cheats in Azahar instead and
-   paste the contents of the file as a new cheat.)
-4. Start the game, open its cheats and switch on
-   **"60 fps (needs the 60 fps mod in load/mods), v1.4, hold R for 30"**.
+3. Start the game. That's all: no cheat to switch on.
 
 ## Install on PC
 1. Download and unzip the project as in step 1 above.
 2. In Azahar, right-click the game > **Open Mods Location**, and copy the folder `000400000011C400`
    there.
-3. Add the cheat as in step 3 above (the `cheats` folder is next to `load` in Azahar's user folder),
-   or paste it in the game's cheats window.
-4. Switch the cheat on and start the game.
+3. Start the game.
+
+## Updating from an earlier build
+Replace the folder `000400000011C400` in `Azahar/load/mods/` with the new one. Earlier builds also
+needed a cheat called "60 fps (needs the 60 fps mod in load/mods), v1.4, hold R for 30": switch it
+off or delete it, it is not needed any more (and while it is on, holding R still drops to 30).
 
 ## Check that it works
-Walk around: the character and the camera move smoothly and the game keeps its normal speed. Hold
-**R** to see the original 30 fps for comparison. Without the cheat the mod does nothing, and the cheat
-does nothing without the mod.
+Walk around: the character and the camera move smoothly and the game keeps its normal speed. To
+see the original 30 fps again, remove the folder (see "Uninstall").
 
 ## Uninstall
-Delete the folder `000400000011C400` from `Azahar/load/mods/` and switch the cheat off (or delete it).
+Delete the folder `000400000011C400` from `Azahar/load/mods/`.
 
 ## What runs at 60
 - **Overworld**: walking, running, NPCs, the map, the sky, 3D animations, screen fades (doors,
@@ -57,7 +55,7 @@ Delete the folder `000400000011C400` from `Azahar/load/mods/` and switch the che
 - `000400000011C400/exefs/code.ips`: our code (a patch of the game's program; no game data).
 - `000400000011C400/romfs_ext/*.cro.bps`: patches for 9 game modules. Azahar applies them to your
   v1.4 files by itself when the game starts, so nothing has to be prepared on a PC.
-- `000400000011C400.txt`: the cheat that switches the 60 fps on.
+- No cheat: the code in `code.ips` switches the 60 fps on by itself *(new)*.
 
 ## Credits
 Many ideas in this build (cutscenes, intro, event scenes) come from Schlemmes'

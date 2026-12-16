@@ -15,7 +15,7 @@ import emu14  # noqa: E402
 import patch60 as P10  # noqa: E402
 from nopbisect import cro_alias  # noqa: E402
 
-RING, CAVE, BASE = 0x006AE700, 0x005EBF00, 0x006F3000
+RING, CAVE, BASE = 0x006AE700, 0x005EBF80, 0x006F3000
 st, n = sys.argv[1], int(sys.argv[2])
 emu = emu14.new_emu14()
 emu.run(1)

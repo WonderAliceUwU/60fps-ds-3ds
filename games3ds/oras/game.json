@@ -4,8 +4,8 @@
   "status": "wip",
   "completion": 70,
   "cheats": "games3ds/oras/release14/README.md",
-  "summary": "Real 60 fps as an Azahar mod (code.ips + RomFS patches + cheat) for the v1.4 update: overworld, battles, fades and the new-game cutscenes at the original speed. A v1.0 patch is in games3ds/oras/release/.",
-  "cheats_label": "Azahar mod + cheat",
+  "summary": "Real 60 fps as an Azahar mod (one folder to copy: code.ips + RomFS patches, no cheat) for the v1.4 update: overworld, battles, fades and the new-game cutscenes at the original speed. A v1.0 patch is in games3ds/oras/release/.",
+  "cheats_label": "Azahar mod",
   "known_issues": [
     "Save screen a few frames ahead",
     "Entering buildings, wild encounters, fishing and Waterfall not checked yet",

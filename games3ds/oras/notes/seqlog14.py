@@ -14,7 +14,7 @@ import emu14  # noqa: E402
 import patch60 as P10  # noqa: E402
 from nopbisect import cro_alias  # noqa: E402
 
-RING, CAVE = 0x006AE700, 0x005EBC40
+RING, CAVE = 0x006AE700, 0x005EBF80
 SITES = {"past": 0x14004, "start": 0x14020, "update": 0x14030, "end": 0x14050}
 st, n = sys.argv[1], int(sys.argv[2])
 base = int(sys.argv[3], 16) if len(sys.argv) > 3 else 0x6F3000

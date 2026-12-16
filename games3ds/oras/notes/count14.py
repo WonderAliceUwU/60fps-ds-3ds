@@ -1,5 +1,5 @@
 """v1.4 bench: how often code.bin instructions run. Each site's instruction is replaced by a bl
-to a cave (rodata padding 0x5EBC40, bench only) that bumps a per-site u32 counter in the free
+to a cave (rodata padding 0x5EBF80, bench only) that bumps a per-site u32 counter in the free
 BSS page tail (0x6AE700 + 4*i) and re-executes the original instruction (must not be
 PC-relative). Prints per-site counts every `every` VBlanks.
 
@@ -13,7 +13,7 @@ sys.path.insert(0, HERE)
 import emu14  # noqa: E402
 import patch60 as P10  # noqa: E402
 
-CNT, CAVE = 0x006AE700, 0x005EBC40
+CNT, CAVE = 0x006AE700, 0x005EBF80
 st, n, every = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 sites = [int(a, 16) for a in sys.argv[4:]]
 emu = emu14.new_emu14()

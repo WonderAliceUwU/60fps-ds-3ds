@@ -19,6 +19,144 @@ User data on the Retroid:
 - Mods: `/sdcard/Azahar/load/mods/000400000011C400/exefs/code.ips` (does not exist yet).
 
 ## Current status
+- **2026-12-14: the two battle flickers the player saw on the Retroid, found and fixed on the
+  bench; release rebuilt, not on the Retroid, not pushed.**
+  - **Intro-start flicker = the leaf swirl at 2x.** nw::gfx particles step a fixed 1 per scene
+    update (0x305824: frame ctrl frame = wrap(frame + step), lists +0xDC and +0xCC; the particle
+    sim 0x2E81AC takes dt = new frame - old frame), so at 60 the encounter swirl ran twice as fast
+    (patch VBlank k = original frame 2k, diff 0.0, for ~40 VBlanks), then switched to 1:1 when the
+    battle started: that switch is the "flicker, then settles". Fix PSTEP / PSTEP2 (code.bin,
+    gated, shared cave): halve the step at the two `vadd s2,s0,s1` sites 0x30585C / 0x3058A8 when
+    boosted. Now patch 217/220 = original 242, 223/226 = 248 ... 1:1, diff 0.0-0.4. Affects every
+    nw::gfx particle (field and cutscenes too; expected to be right, not measured there).
+  - **Throw flicker = the camera position sampler.** The close-up -> throw shot is a cut between
+    camera frames 12 and 13. The position goes through a third thunk, 0x6F3D58 -> 0x4CCBD0
+    (type-5 transform sampler, writes a 3x4 matrix through the core sampler), which CUT never
+    covered: at frame 12.5 the position blended while the target snapped (one VBlank of sky).
+    At 11.5 position and target overshot (Hermite between a near-static segment and the cut) and
+    showed a different background for one VBlank. Fix: CUT now also flags a "hold" (|f(n+1)-f(n)|
+    under a quarter of a neighbour step) and records the snapped frame n (CUTN, HB+24) and VBlank
+    (CUTV, HB+28); CUTB0 ("word" hook on 0x6F3D58) samples the position at n when the frame's
+    integer part is CUTN and CUTV is at most 2 VBlanks old. Probing the matrix sampler with CUT's
+    8-byte buffer corrupted the stack (first try hung), hence the shared CUTN. Freeze tests (step
+    0, frame forced) proved both spikes were camera-frame driven; the throw task 0x775354 state
+    change (threshold 12.0) was not involved.
+  - Measured: battle14.st patch VBlanks 54-72 per-VBlank change all -15/-16 until the throw view
+    at 64 (before: +72 at 63, -18 at 61). Full mod from `preenc14.st` (wild Wurmple, `CLEAN=1`):
+    no outliers except the natural flash. `cadence14.py bcad`: held 0-1 everywhere, clip 0.75-0.99
+    (0.75 at 1000-1100 is the textbox: text one letter per 2 VBlanks; scene rows alone 0.88).
+    `t_battle14.py patch 400`: menu at 319. Field walk 18 units / 14 VBlanks both. Truck intro
+    `cmp tr` constant -2 (two -3 also without PSTEP: pre-existing). Release rebuilt: code.ips
+    3529 bytes, DllBattle BPS 1002 (room: code.bin 0x6d8/0x7f0, rodata pad 0x344/0x35c,
+    DllBattle gap 0x2b0/0x2c4). Cold boot of the rebuilt release (`relcheck14.py continue 2500`):
+    DllField 60 Hz 250/250 from 1250, walk 56/56 at 60 Hz, as before.
+  - Bench tools: `t_event14.py` with `CLEAN=1` (orig: a save dir with no mods; patch: the built
+    CROs spliced into a copy of the update .app, because LayeredFS no longer applies after
+    `load_state`); `preenc14.py` writes a state some VBlanks before an encounter loads
+    (`states/preenc14.st`, 151 VBlanks before DllBattle; keys to the battle:
+    `LEFT*16,RIGHT*28,LEFT*28,RIGHT*28,LEFT*28,RIGHT*23,NONE*450`).
+  - Not done: the grass-encounter audio crackle (host lag, see below); 2 held VBlanks in the
+    field fade before DllBattle loads (30 Hz while no battle CRO), minor.
+  **Next:** install on the Retroid and check the throw, the intro leaves, move effects.
+- **2026-12-14: battles at a real 60 (doubled timelines), bench-verified, not yet on the Retroid.**
+  Ideas from Schlemmes' community patch, reimplemented (credit them; none of their files here).
+  SEQ (battle SeqSys on even VBlanks), TASK (view tasks on even VBlanks) and APPEAR are dropped;
+  everything now runs every VBlank with doubled lengths. New hooks in `patch60_14.py` (block
+  "Battle at a real 60"):
+  - SQD (SeqSys Load 0x3C54B4): when boosted and the caller is DllBattle (lr at [sp+28] in
+    0x6F3000..0x803000), double the sequence length +0x18 and every command's start/end.
+  - SQDSP / SQDSP2 (command dispatch `blx r3` in Update 0x3C5344 and Seek 0x3C51CC): set the DSP
+    byte (HB+13) while a seq command runs, so callees that would double a duration again (TVEC1,
+    DLY1/2) leave it alone: the command's own length is already doubled.
+  - C133A/B (DllBattle handler 133, 0x784280): it sets a sequence's length and seeks it from
+    payload ints; double both (without it the attack sequence ended at half length).
+  - DLY1/2 (delay-task creators 0x74DD0C / 0x74DD74): double the count unless DSP.
+  - C104A/B, C105A/B (handlers 104/105: default 40 and const 5 doubled), SND1/2 (`cmp #0` sites
+    of a per-update count: halve it first): Schlemmes' DllBattle halvings, as gated hooks.
+  - CAM (override of the camera step add 0x729E88): halve the step +0x1B8 when boosted (the
+    camera frame +0x1B0 now advances every VBlank). CUT / CUTB1 / CUTB2: the curve sampler
+    0x4C2D90 is reached from DllBattle thunks 0x6F3D60 (vec3) / 0x6F3D68 (scalar) with CUTF set;
+    at a fractional frame it checks n-1..n+2 and samples frame n when f(n+1)-f(n) is a cut
+    (> 4x the neighbour steps), so half frames never blend two camera shots.
+  - Cave room: code.bin padding full, so caves reached only from patched CROs spill into the
+    rodata page padding 0x5EBC24..0x5EBF80 (`RO_CAVES`, executable on Azahar; bench logging
+    caves moved to 0x5EBF80+); hooks can share a cave (`SHARE`).
+  Measured (bench): `cadence14.py bcad` (now also prints "clip" = ratio with one-VBlank cuts
+  clipped, and "held" = VBlanks with no change between moving ones): patch held 0-1 in every
+  100-VBlank segment (old build 4-31 in intro/attack; original 22-44), clip ratio 0.87-1.00
+  where things move. Remaining parity differences are not judder: the Pokemon's appear shake
+  (Trans 0x7C370C, sin at 90 deg per original frame = 7.5 Hz) is now sampled at 45 deg per
+  VBlank, and message text still appears one letter per 2 VBlanks (the original text speed).
+  `cmdlog14.py` (new): the attack's seq commands span 84 VBlanks in both (500-584 vs 539-623).
+  `tasklog14.py` spans orig/patch: throw 224/219, appearance 100/99, grow 58/59, 0x771888 68/69,
+  0x771EBC 26/24, 0x771E2C 30/31 (old build had several 2x). `t_battle14.py`: command menu at
+  318 (original 326). `t_end14.py` (new): DllBattle unloads at 1170 vs 1100 original (no early
+  end; +70 is A-press quantization: the patch's later message phase lands on the next A).
+  Regressions: field walk (`ab14.py field14.st RIGHT 84 0x0824A864 14`) 18 units per 14 VBlanks
+  in both; truck intro `intro14_2000.st` 600 VBlanks (`t_event14.py cmp tr`) constant offset -2
+  as before. Bench trap found on the way: CUTB1/2 first hooked the DllBattle import thunks as
+  plain "b" hooks; DllField sits at the same base with the same `ldr pc,[pc,#-4]` there, so
+  `ab14.apply14` patched DllField too and the field hung. They are "word" hooks now (checked by
+  the linked word, like MOTB; `build_mod.WORD_HOOKS`). The mod itself was never affected (BPS
+  only touches DllBattle.cro). Release rebuilt (`make_release14.py`): code.ips 3245 bytes
+  (caves in the rodata padding included, checked against `layout()`), DllBattle BPS 996 bytes.
+  Cold boot of the rebuilt release (`relcheck14.py continue`): DllField at 60 Hz 250/250 per
+  250 VBlanks up to 6000, walk 56/56 at 60 Hz (same as the previous build). Not pushed to GitHub.
+  **Installed on the Retroid 2026-12-14** (`load/mods/000400000011C400/` = release14 folder, md5
+  checked; previous mod backed up locally in `out/oras14/retroid-backup-20261214-prereal60/`).
+  **Player report (Retroid):** battles now feel truly smooth. Open: a little flicker during the
+  Poke Ball throw; at the start of the battle intro the screen flickers, then settles at 60;
+  wild encounter start (tall grass) has crackling audio for a moment (host lag on the Retroid:
+  the emulated CPU never overruns, see the frame-skip entry), then fine.
+  **Next:** the player checks battles on the Retroid (intro fly-in, attacks, HP/EXP bars).
+- **2026-12-14: "battles stutter but Azahar shows 60" (player report), measured.** Two suspects:
+  (a) the game's own frame skip, (b) parts of battle still moving at 30 inside the 60 Hz image.
+  - (a) is **not** it on Azahar. v1.4 draw (0x10E55C..0x10E684) is timed with GetSystemTick; with
+    [sys+0x1C]+0x1FD == 1 (set in battle14.st) an overrun of 16666 us sets the skip byte +0x1FE
+    and the next draw is skipped (0x10E538). `notes/skip14.py` (debug core: watch on +0x1FE writes
+    and +0x1FC reads = one per finished draw), battle14.st with A mashed: patch 0 skips in 1200
+    VBlanks, 391 draws in 400 VBlanks at 60 Hz (9 without a draw); the same at core option
+    `citra_cpu_clock_percentage` 25 (core values 100..400; Azahar's GPU costs no emulated time, so
+    the emulated CPU has ample headroom). So Azahar's "CPU Clock Speed" setting should not change
+    battle smoothness; if the Retroid shows speed < 100 %, that is the device, not the game.
+  - (b) **is** it. `notes/cadence14.py <tag>` on a t_event14 recording (battle14.st,
+    `NONE*330` + 20x `A*2,NONE*38`, tag `bcad`): mean top-screen change on even vs odd VBlanks per
+    100 (original: ratio 0.00 everywhere = pure 30). Patch: battle intro 0.21 / 0.75 / 0.54, idle
+    command menu ~0.95, attacks 0.29 / 0.71 / 0.14 / 0.54. So most motion of the intro camera
+    fly-in and of move animations still changes on one parity: that is our SEQ/VDLY/TASK design
+    (battle SeqSys, sequence delays and view tasks run on even VBlanks), i.e. a 30 fps cadence
+    inside a 60 Hz image, which looks like stutter. **Done (entry above):** move battle to
+    doubled timelines (Schlemmes' approach: SeqSys parse doubles length/command start/end, counter
+    every VBlank; then SEQ goes and their DllBattle seq-command halvings come in; see the "Decide
+    first" note of part 1 below), then re-measure with cadence14.py (target ratio ~1 in intro and
+    attacks) and t_battle14.py (no early end).
+- **2026-12-14: v1.4 release is now only the mod folder, no cheat (like Inazuma's).** The VBL
+  hook (0x106860, every VBlank) does what the enabler cheat did: ENABLE = 1, and if the CRO at
+  0x6F3000 is the patched DllField (size 0x143000, DUR word at 0x775148 != original E1C421B0) or
+  DllBattle (0x10A000, MOTB thunk 0x6F4988 != E51FF004), sys+0xD = 0. The CRO is found through
+  RO's loaded list from the static CRS pointer 0x617290 (+0x88 next, +0x90 size), so nothing
+  unmapped is read when no CRO is at 0x6F3000; field/battle run after the heartbeat part so they
+  always win. **"Hold R for 30" removed at the player's request** (the game's held-buttons word is
+  0x08C3FD84, R = 0x100, if a toggle is wanted again). `patch60_14.CODE_ENABLER` marks the build:
+  bench scripts (t_battle14, t_event14, ab14, tasklog14) only emulate the cheat for older builds.
+  `make_release14.py` no longer writes `release14/000400000011C400.txt` (deleted); the player page
+  has no cheat step (and says to switch the old cheat off); `game.json` label "Azahar mod".
+  code.ips 2568 bytes; DllBattle BPS changed (caves that overflow into code.bin moved), DllField
+  BPS unchanged. Before (previous build + emulated cheat) / after (no cheat), original in brackets:
+  field walk 18/14 units per VBlank both (18); battle intro to command menu 319 / 319 (326);
+  truck intro `intro14_2000.st` 600 VBlanks identical image offsets (-2, constant) in both; truck
+  exit with the white fade (`n_2250`) same slope, constant offset -10 before / -8 after, no drift.
+  **Cold boot, no cheat** (`notes/relcheck14.py`, fresh save dir with only `release14/<TID>` in
+  load/mods): new-game intro DllSangoIntro+DllSequence 250/250 VBlanks at 60 Hz from VBlank 1250;
+  Continue -> field: DllField 500/500 at 60 Hz (so the DllField BPS was applied: the check needs
+  the patched word). Walking with R held stays at 60 Hz (56/56; R does its own in-game thing, the
+  player did not move right with it). The "LayeredFS patched" count of azahar.log read 0 here
+  (log line not found by that grep; the 60 Hz in field proves the BPS). Not pushed to GitHub. **Installed on the Retroid 2026-12-14** (player's
+  request): `load/mods/000400000011C400/` = `release14/000400000011C400` exactly as players get it
+  (code.ips + romfs_ext BPS, no romfs/ CROs; md5 checked); cheats file = "Sin contornos v1.4"
+  only (enabler cheat removed). Previous mod (romfs CROs) + cheats file backed up in
+  `out/oras14/retroid-backup-20261214-cheatbuild/` (local, not in git). Waiting for the player's
+  report: no cheat needed, 60 fps in field/battle/intro, R no longer drops to 30.
 - **Back on the README (2026-12-14, player's request), now as v1.4:** row -> `release14/`
   (`notes/make_release14.py`: build_mod --v14, then exefs/code.ips + `romfs_ext/<cro>.bps` (Azahar
   applies BPS to RomFS-root files, all ORAS CROs are there; no game data shipped) + the cheats file).
@@ -802,6 +940,8 @@ User data on the Retroid:
 | 0x0057980C | 0x00579604 | end of code.bin text (cave padding up to 0x57A000) |
 | 0x00106860 | 0x0010684C area | main loop `bl FrameSystem_Run` (0x108AD8), r0 = sys: VBL hook |
 | 0x006AE620..0x006AF000 | - | page tail after code.bin BSS: HB 0x6AEF00, ENABLE 0x6AEF04, FORCED 0x6AEF08 |
+| 0x08C3FD84 | ? | game's held buttons (R = 0x100; also 0x08C3FDBC) |
+| 0x00617290 | ? | static pointer to the CRS (head of RO's loaded-CRO list); CRO header +0x90 = size |
 | 0x003A7980 | 0x003A76F4 | battle view task runner `blx r2` (TASK) |
 | 0x00775354 / 0x00777818 / 0x00771C1C / 0x0076FCAC | 0x007775A0 (appearance) | DllBattle tasks: Poke Ball throw / appearance / scale-up (two interpolators +8/+0xC, done byte +0x18) / delay |
 | 0x007CA36C | 0x007C9C58 | DllBattle TransVec::Start (also 0x7CA64C, 0x7CA9E8); 0x7500E8, 0x7503F0, 0x75004C, 0x7546C4 reach it via 0x754554 |
@@ -816,8 +956,47 @@ User data on the Retroid:
 | 0x0011CC50 / 0x0014C5B4 | ? | StartFade(fade, from, to, dur r3, ...) (dur at +0xC, count +0x10, colours +0x14/+0x24/+0x34) / fade update (count +1 per update) |
 | 0x0044F73C / 0x0044F2AC | ? | BGM playback position / frame-rate request query (DllFieldDemo, DllSangoIntro demo times = position / (rate * C)) |
 | CRS+0x80 / +0x88 | ? | static CRS magic 'CRO0' / next in the loaded CRO list (loaded CROs: 'FIXD', name ptr +0x84) |
+| 0x003C53FC / 0x003C5258 / 0x003C5128 | ? | SeqSys Load (hook 0x3C54B4, caller lr at [sp+28]) / Update (dispatch `blx r3` 0x3C5344, r1 seq, r2 cmd: +0 type, +4 start, +8 end) / Seek (frame r1, -1 = end; dispatch 0x3C51CC) |
+| seq node | ? | +8 data, +0xC cursor, +0x10 alive, +0x14 frame, +0x18 length, +0x1C done, +0x1D ended, +0x24 sys (payload sizes table [sys+4]), +0x28 handler obj. Data "SESD": +4 version, +0xC length, records from +0x10: start, end (s32), u16, [u16 if ver>=2], u16 type, payload; start -1 ends |
+| 0x0814D6F4 (battle14.st heap) | ? | DllBattle seq-command handler table (205 entries; 133 = 0x784280 sets length + seeks) |
+| 0x00729E88 | ? | battle camera: frame +0x1B0 += step +0x1B8 (CAM); camera object 0x08511620 in battle14.st |
+| 0x004C2D90 / 0x004CC6FC / 0x004CC598 | ? | core curve sampler (r0 curve, r1 out, s0 frame) / vec3 / scalar samplers; DllBattle thunks 0x6F3D60 / 0x6F3D68 |
+| 0x0074DD04 / 0x0074DD6C | ? | DllBattle delay-task creators (count +8) -> tasks 0x771834 / 0x76FCAC |
+| 0x00727C9C / 0x007C370C | ? | appear-shake creator (dur arg, APP4) / its Trans update: value = sin(lerp * 0.711) (90 deg per original frame) |
+| 0x005EBC24..0x005EBF80 | ? | rodata page padding used as cave space (RO_CAVES); 0x5EBF80+ bench logging caves |
+| HB+13 / HB+16 (+20) | - | DSP byte (inside a seq command) / CUTF byte (+ saved lr) |
+| HB+24 / HB+28 | - | CUTN (float: frame CUT last snapped to) / CUTV (VBlank of that snap), read by CUTB0 |
+| 0x00305824 | ? | nw::gfx particle scene update: frame += step (1 per update) at 0x30585C / 0x3058A8 (PSTEP) |
+| 0x002E81AC | ? | particle set sim: dt = model frame - old frame |
+| 0x004CCBD0 | ? | type-5 transform sampler (3x4 matrix via the core sampler, 0x4CCA78); DllBattle thunk 0x6F3D58 (camera position, CUTB0) |
+| camera +0x14C/+0x158/+0x164 | - | position / target / up (from samples +0x170 position, +0x17C target) |
+| 0x00775354 | ? | Poke Ball throw task (15-state table at 0x775388); state 4 (0x776BB0) -> 5 when camera frame > 12.0 (literal 0x776C90) |
+| update .app | - | bench copy `title/0004000e/0011c400/content/15820985.app` = decrypted NCCH, CROs stored contiguous (DllBattle at 0x313E70): patched CROs can be spliced in |
 
 ## Lessons
+- **An FPS counter at 60 does not mean 60 fps motion.** Gating subsystems to even VBlanks keeps
+  speed right but looks like stutter; measure per-parity change (`cadence14.py`) and count held
+  VBlanks. Doubled timelines (every counter every VBlank, every length doubled) are the real fix;
+  then whoever doubles a duration inside a doubled sequence must know it (a "dispatch" flag).
+- **Doubling a sequence at load is not enough:** a command can set the length or seek from its
+  payload (DllBattle 133); watch the length word for writers right away.
+- A half-frame sample between two camera shots blends them (a one-VBlank smear): sample curve
+  neighbours and snap when the step is a cut.
+  Cover every sampler the camera uses: the position went through a third thunk (matrix
+  sampler), and half frames also expose Hermite overshoot next to a near-static segment (hold).
+- **Engine particles step 1 per update**: at 60 the nw::gfx particle effects ran 2x until a
+  gated half step (PSTEP). A "flicker, then settles" at a scene start can be an effect switching
+  speed; compare patch VBlank k with original frame 2k.
+- **Bench: LayeredFS mods do not apply after `load_state`.** CROs read later come unpatched from
+  the update RomFS, so encounters measured from a field state ran the old DllBattle. Splice the
+  built CROs into the update .app (`t_event14.py` `CLEAN=1`). The default bench save also holds
+  Schlemmes' mod in load/mods: never measure "original" with it.
+- A short periodic pattern in the per-VBlank change after doubling can be the effect itself (a
+  sine shake that the original sampled at 90 deg steps): check the formula before "fixing" it.
+- **A cheat's on-switch can move into code.ips.** A per-VBlank hook (main loop) can do every
+  write a Gateway cheat does; for "is module X loaded" walk RO's CRO list from a static pointer
+  instead of reading the module's address (an unmapped read crashes on hardware and floods
+  Azahar's log). Then the release is only the mod folder.
 - **Never hook a leaf function with `bl`** (it clobbers the live lr): the function's own `bx lr`
   then jumps back into it (FCTL2 re-ran its add until the frame hit 2^24; StartFade popped twice
   and the fade never started). Use `b` and let the cave run the rest of the function.

@@ -10,6 +10,14 @@ the VBlank they appear (cros14.loaded), as the mod's patched CRO files would be.
     .venv/bin/python games3ds/oras/notes/t_event14.py <orig|patch> <state> "<KEY*n,...>" <tag>
     .venv/bin/python games3ds/oras/notes/t_event14.py cmp <tag> [window]
 Recordings: out/oras14/ev_<tag>_<mode>.npy (env EXCL=hook,... drops hooks).
+Env CLEAN=1 (use it whenever a CRO loads DURING the recording, e.g. a wild encounter from the
+field). Two bench traps: the default bench save dir has Schlemmes' mod in load/mods, and after
+load_state Azahar's LayeredFS no longer applies (a CRO read later comes unpatched from the
+update's RomFS, whatever load/mods holds). CLEAN=1 boots orig mode from out/oras14/orig/save
+(no mods) and patch mode from out/oras14/evmod/save: a copy whose update .app (decrypted NCCH)
+has the patched CROs of the last build (out/oras14/mod/.../romfs, written by build_mod --v14 /
+make_release14.py) spliced in place of the originals, so DllField/DllBattle load patched, as on
+the Retroid. Rebuild the mod after changing hooks.
 """
 import os
 import sys
@@ -30,11 +38,39 @@ def shot(emu):
     return np.asarray(img.convert("L").resize((w // 4, h // 4)), dtype=np.uint8)
 
 
+def clean_save(mode):
+    import shutil
+    src = os.path.join(OUT, "orig", "save")
+    if mode != "patch":
+        return src
+    save = os.path.join(OUT, "evmod", "save")
+    if not os.path.isdir(save):
+        shutil.copytree(src, save)
+    shutil.rmtree(os.path.join(save, "Azahar", "load", "mods"), ignore_errors=True)
+    cdir = "Azahar/sdmc/Nintendo 3DS/" + "0" * 32 + "/" + "0" * 32 + "/title/0004000e/0011c400/content"
+    app = [os.path.join(save, cdir, f) for f in os.listdir(os.path.join(save, cdir)) if f.endswith(".app")][0]
+    clean = open([os.path.join(src, cdir, f) for f in os.listdir(os.path.join(src, cdir))
+                  if f.endswith(".app")][0], "rb").read()
+    data = bytearray(clean)
+    mod = os.path.join(OUT, "mod", "000400000011C400", "romfs")
+    for name in sorted(os.listdir(mod)):
+        orig = open(os.path.join(OUT, "cro", name), "rb").read()
+        new = open(os.path.join(mod, name), "rb").read()
+        at = clean.find(orig)
+        assert at >= 0 and len(new) == len(orig), name
+        data[at:at + len(new)] = new
+    if open(app, "rb").read() != data:
+        open(app, "wb").write(data)
+    return save
+
+
 def record(mode, state, script, tag):
     import emu14
     import patch60_14 as Q
     from ab14 import apply14
     from cros14 import loaded
+    if os.environ.get("CLEAN"):
+        emu14.SAVE14 = clean_save(mode)
     emu = emu14.new_emu14()
     emu.run(1)
     emu.load_state(state)
@@ -51,7 +87,8 @@ def record(mode, state, script, tag):
         key, n = part.split("*")
         for _ in range(int(n)):
             if mode == "patch":
-                if emu.host(0x00775148) and emu.read(0x00775148) == Q.layout(["DUR"])[1]["DUR"][2]:
+                if emu.host(0x00775148) and emu.read(0x00775148) == Q.layout(["DUR"])[1]["DUR"][2] \
+                        and not hasattr(Q, "CODE_ENABLER"):  # old builds: emulate the cheat
                     emu.write(Q.FLAG, 0, 1)
                 for c, b in loaded(emu).items():
                     if c in Q.ANYWHERE and seen.get(c) != b:

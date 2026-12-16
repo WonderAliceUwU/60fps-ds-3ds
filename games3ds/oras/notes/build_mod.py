@@ -53,7 +53,8 @@ CODE_BASE = 0x00100000
 CRO_BASE = 0x006F3000
 CROS = tuple(P.GAP) if V14 else ("DllField.cro", "DllBattle.cro")
 # word hook -> CRO it belongs to (the other CRO has an unrelated import at that slot)
-WORD_HOOKS = {"MOTF": "DllField.cro", "MOTB": "DllBattle.cro", "SEQ": "DllBattle.cro"}
+WORD_HOOKS = {"MOTF": "DllField.cro", "MOTB": "DllBattle.cro", "SEQ": "DllBattle.cro",
+              "CUTB0": "DllBattle.cro", "CUTB1": "DllBattle.cro", "CUTB2": "DllBattle.cro"}
 THUNK = 0xE51FF004  # ldr pc, [pc, #-4]
 ENABLER_NAME = "60 fps (needs the 60 fps mod in load/mods), hold R for 30"
 

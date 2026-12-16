@@ -16,7 +16,7 @@ import patch60 as P  # noqa: E402
 import patch60_14 as Q  # noqa: E402
 
 fn, skip, n = int(sys.argv[1], 16), int(sys.argv[2]), int(sys.argv[3])
-RING, CAVE = 0x006AE700, 0x005EBD00
+RING, CAVE = 0x006AE700, 0x005EBF80
 emu = emu14.new_emu14()
 emu.run(1)
 emu.load_state(os.environ.get("ST", os.path.join(HERE, "..", "states", "intro14_2000.st")))
