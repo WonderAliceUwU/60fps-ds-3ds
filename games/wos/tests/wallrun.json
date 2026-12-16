@@ -1,0 +1,39 @@
+{
+ "description": "wall run (player state 3 of round 3): short jump (B 2 steps), then hold LEFT+UP+A: Spider-Man runs along the wall; watch hero x, y",
+ "state": "states/wallrun.dst",
+ "frames": 240,
+ "inputs": [
+  [
+   2,
+   2,
+   "B"
+  ],
+  [
+   6,
+   100,
+   "LEFT+UP+A"
+  ]
+ ],
+ "watch": {
+  "x": [
+   "022A4EA0",
+   "s32"
+  ],
+  "y": [
+   "022A4EA4",
+   "s32"
+  ]
+ },
+ "relative": [
+  "x",
+  "y"
+ ],
+ "count": {
+  "limiter": "020067BC"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 6,
+ "screenshots": []
+}

@@ -127,6 +127,41 @@ P12 H9 553/562, P20 H15 556/559, P24 H20 559/562, P10 H7 540/544, P32 H28 540/55
 New test `tests/symwall_long.json` (P16 H12). With the old values the 8/4 rhythm even reached a
 collectible on a ledge that the original never reaches.
 
+## Round 3 (states of the player, check of 2653007)
+States `ceiling.dst` (ml1: on the ceiling before the yoyo, hang counter reset to 0),
+`yoyodone.dst` (ml2: yoyo already done; it starts falling in both versions, nothing to compare)
+and `wallrun.dst` (ml3: in front of a wall), converted with `melon_import.py --clean`.
+
+### Yoyo from the ceiling: FIXED
+Test `tests/yoyo_ceiling.json` (B held from step 5, DOWN 15 steps to lower on the web, RIGHT).
+- Yoyo drop: the rope grows by `0x0205FD28` (timeline step already 0x800) while the web state
+  counter is <= 5 (`020C1614 cmp #5`). Now 11: the drop reaches the same height (180499).
+- First swing impulse: `0x020C0C3C` sets vx = T+0xD4 << 1 (`021342C8`, 0x1000, only reader).
+  Now 0x800: the first step is 3933 per patch step (original 8059 per step); before it was
+  double and threw Spider-Man back onto the ceiling. Later swings have ~5 % more amplitude and
+  drift 2-4 steps in phase (tolerance 0.25 over the first swing).
+
+### Web zip and wall run: FIXED (small timing offsets left)
+Tests `tests/wallrun.json` (short jump, hold LEFT+UP+A: web zip to the wall, run up it, climb
+over the edge) and `tests/webzip_up.json` (short jump, hold UP+A: web zip to the ceiling).
+Hero action state = component `0x022A60B8` +0x14 (`0x022A60CC`), its step counter +8.
+States: 15 jump, 30 shoot web, 31 zip, 10 wall run, 8 wall crawl, 7 climb over the edge.
+- Zip speed: T+0x64 (`02134258`, 0x5000, rotated to the web direction at `0x020C1DA4`) -> 0x2800.
+- Web target search (state 30): done when the counter passes `020C7524 cmp #2` -> 5, and state 30
+  gives up after `020B7B68 cmp #4` -> 9 (both together, or the search never runs). Bit 0 of
+  component+0x64 = target found.
+- Wall run start: vy = |zip speed|/2 clamped to [T+0x18, T+0xC] (`0x020BF1D8`): `0213420C`
+  0x2666 -> 0x1333, `02134200` 0x3000 -> 0x1800 (only readers).
+- Wall run gravity: per-state gravity switch `0x020B1F40` (vtable+0x64 of the physics object);
+  case `0x020B2024` reads T+0x278 (`0213446C`, 0x199) -> 0x66 (acceleration /4).
+- Wall run duration: handler `0x020BAEF8` ends it when the counter passes 4: `020BAF04`,
+  `020BAF38`, `020BAF50`, `020BAFC8` cmp #4 -> #9.
+Left: the zip starts ~1 step early and the vertical zip arrives ~2 steps early (the original
+slows down on its last step); the wall run ends a little below the edge and crawls ~2 steps
+before climbing over (top reached 2 steps later than the original); the climb over the edge
+(state 7, 4 steps of 0x3800/4 in x) still runs in 4 patch steps: its interpolation was not found
+(not the counter +8, not hero+0x20).
+
 ## Helper scripts (games/wos/notes/)
 - `melon_import.py`: melonDS state -> clean DeSmuME bench state (see above).
 - `fastvals.py` + `fastcmp.py`: record a RAM range every game step in both versions and list the

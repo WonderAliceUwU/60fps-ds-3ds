@@ -4,11 +4,12 @@
   "gameid": "CS5E 87DEB62E",
   "folder": "60 FPS",
   "status": "wip",
-  "completion": 93,
+  "completion": 94,
   "summary": "Runs the game at 60 fps instead of 30, with physics, enemies and timers rescaled so it plays at the original speed.",
   "known_issues": [
     "Wall jump with a short press goes lower than in the original.",
     "In the opening scene the shadows that cross the screen still move about twice as fast.",
+    "Climbing over a ledge after a wall run is about twice as fast, and the web zip starts a moment early.",
     "Some animations (symbiote waterfall) and enemies are not fully reviewed: other enemy types and hero moves may still have step timers at double speed.",
     "When thrown, a crate leaves the hands about 1/60 s earlier than in the original."
   ]

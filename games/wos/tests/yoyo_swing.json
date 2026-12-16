@@ -1,0 +1,40 @@
+{
+ "description": "yoyo already hanging and swinging (player state 2 of round 3): B held from the first frame (or Spider-Man lets go), RIGHT from step 20; watch hero x, y",
+ "state": "states/yoyodone.dst",
+ "frames": 200,
+ "inputs": [
+  [
+   0,
+   100,
+   "B"
+  ],
+  [
+   20,
+   30,
+   "RIGHT"
+  ]
+ ],
+ "watch": {
+  "x": [
+   "022A4EA0",
+   "s32"
+  ],
+  "y": [
+   "022A4EA4",
+   "s32"
+  ]
+ },
+ "relative": [
+  "x",
+  "y"
+ ],
+ "count": {
+  "limiter": "020067BC"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 6,
+ "screenshots": [],
+ "tolerance": 0.25
+}
