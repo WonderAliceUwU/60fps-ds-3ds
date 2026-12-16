@@ -80,7 +80,7 @@ EUR v1.0, product CTR-P-AREP, title `0004000000053F00`, no update. ROM `roms/Sup
     already gives 60 rendered images at exact original logic.
 - **2026-12-16, real 60 Phase 1 (the player found the interpolated mod "does not feel good").**
   Global hooks in `patch60.build("real")` + Mario's table (`real60.py` VEL/ACC) + code.bin data,
-  built by `notes/build_real.py` into `out/sm3dl/mod_real/0004000000053F00/exefs/code.ips` (sha256 4b338d43...)
+  built by `notes/build_real.py` into `out/sm3dl/mod_real/0004000000053F00/exefs/code.ips` (rebuilt after the player's first test: sha256 76d22dce...)
   (no exheader; `out/sm3dl/mod` untouched). Convention: logic every VBlank; generic actor
   velocities keep their per-30 Hz-step units and the integrator moves by half of them; Mario's
   velocities are halved in the table (his own integrator 0x1311BC). Hooks (all A/B'd with
@@ -128,9 +128,30 @@ EUR v1.0, product CTR-P-AREP, title `0004000000053F00`, no update. ROM `roms/Sup
   going through the nerve accessors, enemies/objects with their own accel code (vmla 0x27CCA0
   has 77 direct callers), camera smoothing (per-step lerps need 1-sqrt(1-r)), moving platforms
   with their own speed/phase, menus and cutscenes.
+- **2026-12-16, player test of real 60 #1** ("mucho más gustoso", but running with Y too fast and
+  run-jumps huge, the jump off the tightrope too high, the river's fish and coins accelerated).
+  Fixed and A/B'd (`ab60.py`, `frames_ab.py`):
+  - Run (Y): run speed 22 (0x3EFB1C) and two more 22s (0x3EFB34/38) were not halved; the run ramp
+    is v += 22/[0x3EFB30]=60 per step (0x1A42E8) and a run counter goes to [0x3EFB40]=15 with
+    ratio count/[0x3EFB44]=3 (0x1A3AC0), threshold [0x3EFB24]=5 (0x1A4028): those ints x2. Run
+    ramp and top speed now identical to the original (14 -> 22 per step over 48 VBlanks).
+  - Tightrope jump: Mario's launch 0x224500 sets velocity = side*5 + up*48 (+18 when fast) from
+    its literal pool 0x224850..58, in Mario's halved units -> 2.5/24/9. Apex -535 vs -523.8
+    (was ~1236 units too high).
+  - River: the water animation was already right; the Cheep-Cheep and the coin chain ride rails.
+    Rail advance 0x260FC4 (coord += +-speed, 6 callers) now steps x0.5 (0x260FE0), and the rail
+    mover 0x2694A4's end correction too (0x2694B0). Cheep-Cheep jumps now at the same VBlanks
+    as the original (best-match diff <= 1.6 within +-3 VBlanks over 480 VBlanks).
+  - Retroid states (`.cst`): the Retroid's Azahar now writes build "2127.1.1"; the bench core
+    (2127.1) refuses them until the header's build hash (0x0C..0x1F) and version string
+    (0x28..0x2F) are copied from a bench state. Copy kept as
+    `out/sm3dl/cst/rope_mod60_v21271.cst` (slot 1: 1-1 by the tightrope, saved with the mod);
+    `ab60.load` treats a `.cst` as "mod on" and builds the original side by writing every mod word
+    back (table included). Not fixed yet: getting onto the tightrope plays 2x fast (~12 VBlanks
+    instead of ~24).
 - Next: the player tries `out/sm3dl/mod_real` (copy the folder to `Azahar/load/mods/`, replacing
-  the interpolated one) on the Retroid in 1-1; then per-actor fixes for what drifts (river coins,
-  Goomba charge delay, particles), Mario's other moves (long jump, crouch, ground
+  the interpolated one) on the Retroid in 1-1; then per-actor fixes for what drifts (Goomba
+  charge delay, getting onto the tightrope, particles), Mario's other moves (long jump, crouch, ground
   pound, wall jump, Tanooki) and 1-2..1-5 + castle, each A/B'd with `ab60.py`.
 
 ## Memory map (EUR v1.0)
@@ -179,6 +200,11 @@ patches like v0).
 - `ab60.py <st> "<steps>" <every> addr[:i]...`: original vs patched side by side (same input;
   `S=x,y+KEYS:n` = stick and keys together; `REAL_STATE=w11_r2`). `frames60.py` /
   `cmpframes.py`: frame dumps and the best-match diff + montage. `actors.py`: pose objects.
+- `tabreads.py <state|.cst> "<pre>" "<steps>"`: which Mario-table entries an action reads (read
+  watch on the table; lr = caller). `callers.py`: who called a helper right before a watched
+  write (debug hook stores lr). `ratescan.py`: every float's change over N VBlanks, original vs
+  patched (ratio ~2 = still at 2x). `findvel3.py`: an actor's velocity from its position change.
+  `frames_ab.py <state|.cst> <n> <tag> ["<steps>"]`: frame dumps of both sides.
 - `real60.py`: real-60 prototype (v0 + Mario table rescale); `findvel.py`, `findframe.py`,
   `findhold.py`: probes for velocities, per-step counters and the jump hold.
 - `watch.py`, `counters.py`, `findobj.py`, `findpos.py`, `cdis.py`, `cad.py`, `ctr.py`,
@@ -199,6 +225,10 @@ patches like v0).
   integrator, add/scale velocity helpers, the state-machine step accessors, the clock), then A/B
   one actor at a time with the same input from the same state. The Goomba matched after the
   shared hooks alone; Mario needed three specific sites (jump hold, air control, his table).
+- An actor whose position isn't driven by velocity may ride a rail: look for the rail advance
+  (coord += speed) before hunting per-actor code; one hook fixed the fish and the coin chain.
+- A Retroid `.cst` from a newer Azahar build loads on the bench once the header's build hash and
+  version string are copied from a bench state (same serialization within 2127.1.x).
 - To find who calls a table getter, read-watch the table: getters are leaves (`bx lr`), so the
   watch's lr is the caller in game code.
 - The nerve step accessors all share `blx r1; ldr r0,[r0,#0xC]` after getNerveKeeper: one

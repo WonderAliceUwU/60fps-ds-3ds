@@ -1,21 +1,32 @@
 """Real-60 A/B: run the original (state <st>) and the real-60 patch (state <st>_real, made with
 real60.py) with the same per-VBlank input and print chosen floats/ints side by side.
 Usage: ab60.py <st> "<steps>" <every> addr[:i]...   (":i" = read as s32)
-The patched side loads the same state and applies the code patch + Mario table at load (or
-REAL_STATE=<st>_real, a state entered with the patch). env VAR=real (default) | v0."""
+The patched side loads the same state and applies build_real.words() (code hooks + Mario table) at
+load; REAL_STATE=<st>_r2 = a state entered with the patch. <st> may be a Retroid .cst saved with the
+mod (see load())."""
 import os, sys, subprocess, json
 sys.path.insert(0, os.path.dirname(__file__))
 import sm, patch60
 
-def run(state, patched, script, every, specs):
+def load(state, patched, debug=False):
+    """Bench state name, or a .cst path (Retroid state saved with the mod: the original side gets
+    every mod word, table entry included, written back to code.bin's value and VARS cleared)."""
+    import build_real
+    words = build_real.words()
+    if state.endswith(".cst"):
+        if patched:
+            return sm.make_patched(words, state, debug)
+        emu = sm.make_emu(state, debug=debug)
+        sm.apply(emu, sm.orig_words(words))
+        for a in range(patch60.VARS, patch60.VARS + 0x40, 4):
+            emu.write(a, 0, 4)
+        return emu
     path = os.path.join(sm.STATES, state + ".st")
-    if patched:
-        emu = sm.make_patched(patch60.build(os.environ.get("VAR", "real")), path)
-        if not (state.endswith("_real") or state.endswith("_r2")):
-            import real60
-            real60.apply_table(emu)
-    else:
-        emu = sm.make_emu(path)
+    return sm.make_patched(words, path, debug) if patched else sm.make_emu(path, debug=debug)
+
+
+def run(state, patched, script, every, specs):
+    emu = load(state, patched)
     rows, n = [], 0
     def rd():
         return [emu.read(a, "s32") if t == "i" else round(emu.read(a, "f32"), 3) for a, t in specs]
@@ -32,7 +43,7 @@ def run(state, patched, script, every, specs):
             if n % every == 0:
                 rows.append((n, rd(), ch))
         emu.stick = None
-    emu.screenshot(f"{sm.OUT}/shots/ab60_{state}.png")
+    emu.screenshot(f"{sm.OUT}/shots/ab60_{os.path.basename(state)}_{int(patched)}.png")
     return rows
 
 if __name__ == "__main__":

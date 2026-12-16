@@ -7,14 +7,17 @@ sys.path.insert(0, os.path.dirname(__file__))
 import sm, patch60
 
 P, V = 0x17066458, 0x1706647C   # Mario pos / velocity in 1-1 (w11)
-VEL = [0x3EFB18, 0x3EFB50, 0x3EFB54, 0x3EFB58, 0x3EFB74, 0x3EFBDC, 0x3EFC4C, 0x3EFEB4]
+VEL = [0x3EFB18, 0x3EFB50, 0x3EFB54, 0x3EFB58, 0x3EFB74, 0x3EFBDC, 0x3EFC4C, 0x3EFEB4,
+       0x3EFB1C, 0x3EFB34, 0x3EFB38]   # + run speed 22 (Y) and two more 22s read while running
 ACC = [0x3EFAF4, 0x3EFBC0, 0x3EFBD0, 0x3EFBE0, 0x3EFC18, 0x3EFC48, 0x3EFECC, 0x3EFED0]
 FRM = []   # 0x3EFF38 (getter +0x78) is NOT the jump hold (that is patch60 JHOLD); env FRM adds entries
 
 
 # Integer divisors (x4): air control 0x18E3A8: ramp f += (1-f)*t/[0x3EFB64]=30 with t counting
 # VBlanks now; accel = 14*f/[0x3EFB60]=4 (and the 0.35 drag term) in per-VBlank velocity units.
-INTMUL = []
+INTMUL = [(0x3EFB30, 2),   # run ramp: v += 22/60 per step (0x1A42E8)
+          (0x3EFB40, 2), (0x3EFB44, 2),   # run counter [r4+0x34] up to 15, ratio count/3 (0x1A3AC0)
+          (0x3EFB24, 2)]   # run frame threshold 5 (0x1A4028)
 SQRT = []   # per-step multipliers -> sqrt
 
 

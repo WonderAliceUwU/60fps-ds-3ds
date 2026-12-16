@@ -89,6 +89,14 @@ def build(variant="v0"):
     b.hook(0x18E3CC, "vldr s4, kr\nvmul.f32 s0, s0, s4\nvdiv.f32 s2, s3, s0", pool=f"kr: .word {fw(kr)}")
     b.hook(0x18E4AC, "vldr s4, k1\nvmul.f32 s0, s0, s4\nvdiv.f32 s20, s19, s0", pool=f"k1: .word {fw(k1)}")
     b.hook(0x18E52C, "vldr s4, k2\nvmul.f32 s0, s0, s4\nvdiv.f32 s19, s22, s0", pool=f"k2: .word {fw(k2)}")
+    # RAIL: rail advance 0x260FC4 (coord [+0x1C] += +-speed [+0x20]; 6 callers incl. the rail
+    # mover 0x2694A4 and the coin-chain mover 0x260E68): step x0.5 at 0x260FE0. The rail mover
+    # 0x2694A4(actor, speed s0) also uses the speed for its end-of-rail correction: s16 x0.5 too.
+    b.hook(0x260FE0, "vldr s2, half\nvmul.f32 s0, s0, s2\nvadd.f32 s0, s1, s0", pool="half: .word 0x3F000000")
+    b.hook(0x2694B0, "vldr s16, half\nvmul.f32 s16, s0, s16", pool="half: .word 0x3F000000")
+    # ROPE: Mario's launch off the tightrope 0x224500: velocity = side*5 + up*48 (+ dir*18 when
+    # fast), literals 0x224850/54/58 in Mario's (halved) velocity units -> x0.5.
+    b.put(0x224850, ".float 2.5\n.float 24.0\n.float 9.0")
     # NERVE: actor state machines (NerveKeeper, step at +0xC, ++ at 0x2506B4 after each execute)
     # now step every VBlank, so the raw step counts VBlanks. The 11 accessors (all `blx r1;
     # ldr r0,[r0,#0xC]` after getNerveKeeper) see the logical step raw>>1; equality tests

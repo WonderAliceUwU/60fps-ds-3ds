@@ -66,6 +66,13 @@ def assemble(addr, src):
     return {addr + i: int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data), 4)}
 
 
+def orig_words(words):
+    """{addr: original code.bin word} for the addresses of `words`."""
+    import struct
+    code = open(CODE, "rb").read()
+    return {a: struct.unpack_from("<I", code, a - 0x100000)[0] for a in words}
+
+
 def write_ips(words, dest):
     """words: {addr: u32} over code.bin (base 0x100000) -> IPS file."""
     import struct
@@ -95,7 +102,7 @@ def apply(emu, words):
         emu.write(a, v, 4)
 
 
-def make_patched(words, state):
-    emu = make_emu(state)
+def make_patched(words, state, debug=False):
+    emu = make_emu(state, debug=debug)
     apply(emu, words)
     return emu
