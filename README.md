@@ -32,6 +32,7 @@ How releases are packaged and how install pages are written: [`docs/RELEASE.md`]
 | Spider-Man - Web of Shadows (USA) | DS | Work in progress | 90% | `CS5E 87DEB62E` | [code](cheats/Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.md) · [melonDS .xml](cheats/Spider-Man%20-%20Web%20of%20Shadows%20%28USA%29.xml) |
 | Spider-Man 3 (USA) | DS | Work in progress | 70% | `AQ3E C38FB991` | [code](cheats/Spider-Man%203%20%28USA%29.md) · [melonDS .xml](cheats/Spider-Man%203%20%28USA%29.xml) |
 | Spider-Man Friend or Foe (Europe) | DS | Work in progress | 55% | `YSFP 5C5398FC` | [code](cheats/Spider-Man%20Friend%20or%20Foe%20%28Europe%29.md) · [melonDS .xml](cheats/Spider-Man%20Friend%20or%20Foe%20%28Europe%29.xml) |
+| Super Mario 3D Land (EUR) | 3DS | Work in progress<br>Real 60 at the original speed; World 1-1 checked, rest of the game not yet | 30% | `0004000000053F00` | [Azahar mod](games3ds/sm3dl/release/README.md) |
 <!-- cheats-table:end -->
 
 "Work in progress" codes were measured in an emulator on a PC and a Retroid Pocket Duo and may still have bugs, but they work.

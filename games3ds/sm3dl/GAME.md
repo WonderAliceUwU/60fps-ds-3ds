@@ -4,6 +4,7 @@ EUR v1.0, product CTR-P-AREP, title `0004000000053F00`, no update. ROM `roms/Sup
 (fetched from the Retroid). The bench runs Azahar in New 3DS mode, as on the Retroid.
 
 ## Current status
+- **2026-12-16: public release** `release/` (player page + `0004000000053F00/exefs/code.ips`, the real-60 build on the Retroid, sha256 76d22dce...). Refresh it with `notes/build_real.py release/0004000000053F00` after each verified fix, then `tools/codes.py export`. The interpolated port is not published.
 - **2026-12-15, first pass.** The original runs at 30 fps everywhere measured (title 150/300 new
   top-screen images, 1-1 451/900). Game logic is fixed-step, one step per presented frame: forcing
   the frame interval to 1 gives 60 fps at **2x speed** (`patch60.py` v0, kept as a reference only).

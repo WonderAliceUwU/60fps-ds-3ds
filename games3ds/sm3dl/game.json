@@ -1,13 +1,15 @@
 {
-  "name": "Super Mario 3D Land",
+  "name": "Super Mario 3D Land (EUR)",
   "gameid": "0004000000053F00",
   "status": "wip",
   "completion": 30,
-  "summary": "EUR v1.0: real 60 fps (game logic every VBlank at the original speed) as an Azahar mod: animations, level clock, shared actor movement and timers halved, Mario's constants rescaled. World 1-1 measured on the bench; being tested on the Retroid. An earlier interpolated build (port of AlonBorodAHub's USA patch) is kept as a fallback.",
+  "summary": "Real 60 fps (game logic every VBlank at the original speed) as an Azahar mod for the European version: World 1-1 checked on the Retroid and the bench; the rest of the game not checked yet.",
   "known_issues": [
-    "Only the title, the intro and World 1-1 checked so far",
-    "Coins jumping out of the river are out of phase; the Goomba charge starts a few frames early",
-    "Particles, camera smoothing, platforms and Mario's other moves (long jump, ground pound, wall jump, Tanooki) not checked yet"
+    "Only the title, World 1 map and World 1-1 checked so far",
+    "Climbing onto the tightrope plays twice as fast; Goombas charge a little early",
+    "Particles and Mario's other moves (long jump, ground pound, wall jump, Tanooki) not checked yet"
   ],
-  "status_note": "Real 60 work. Thanks to AlonBorodAHub: the interpolated fallback ports their [Super Mario 3D Land native 60 FPS preview](https://github.com/AlonBorodAHub/mario-3d-land-60fps) (USA Rev 1)"
+  "cheats": "games3ds/sm3dl/release/README.md",
+  "cheats_label": "Azahar mod",
+  "status_note": "Real 60 at the original speed; World 1-1 checked, rest of the game not yet"
 }
