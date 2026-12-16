@@ -102,3 +102,9 @@ cp build/bin/Release/azahar_libretro.dylib ../../azahar/azahar_debug_libretro.dy
 ```
 `out/azahar-src` is ~3 GB with the build; `tools/clean.py out` may delete it (the dylib copy in
 `out/azahar/` is what the bench uses).
+
+## Standalone ROM from a LayeredFS mod
+`games3ds/tools/romfs_replace.py <in.3ds> <romfs dir> <out.3ds> --check` bakes replacement RomFS
+files (same paths as a `load/mods/<tid>/romfs/` folder) into a decrypted .3ds: level 3 relaid out,
+IVFC hash tree and NCCH/NCSD headers recomputed, later partitions kept. `--check` verifies the hash
+tree and each replaced file. ExeFS patches (`code.ips`) are not applied.
