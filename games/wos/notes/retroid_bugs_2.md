@@ -178,6 +178,12 @@ crawled, and the climb over the edge ran 2x fast. All fixed in round 4.
   (`020B7B68 cmp #9`) instead of 2.
 Tests: `webzip_up` 7.6 % (default tolerance again), `wallrun` 13.5 % / 10.6 %.
 
+## Round 5: dodge (R) at double speed: FIXED
+The dodge is action state 53 (0x35), handler `0x020B5774`. It stays in the state while the counter
++8 is <= 8 (`020B5A48 cmp r1,#8`) and allows cancelling once it passes 8 (`020B5958 cmp r0,#8`).
+Both -> 17: the dodge lasts 9 steps (steps 4-12) as in the original; before, 4.5. Test
+`tests/dodge.json` (count `dodge_steps`: original 9, patch 18). L did nothing in the tutorial state.
+
 ## Helper scripts (games/wos/notes/)
 - `melon_import.py`: melonDS state -> clean DeSmuME bench state (see above).
 - `fastvals.py` + `fastcmp.py`: record a RAM range every game step in both versions and list the

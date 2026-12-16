@@ -26,6 +26,8 @@ Mac workshop.
 - 2026-12-16 (round 4, 251 codes): wall run follow-up. Climb over the edge (generic lerp routine
   `0x02073098`, n steps doubled by caves), wall run end threshold T+0x20, zip start one step later.
   The web zip and the wall run now match the original within half a step. Pending Retroid check.
+- 2026-12-17 (round 5, 253 codes, 15 parts): dodge (R, action state 53) ran 2x: its two counter limits
+  (`020B5958`, `020B5A48`, cmp #8) -> 17.
 
 ## States
 | State | What it is |
@@ -52,7 +54,7 @@ States 1, 2, 7, 9 and 10 from the history were DeSmuME-on-Windows states and are
 | enemy brain +0x7C | AI countdown, now counts on even steps (cave `023707C0`) | watchpoint |
 | T+`0x28`/`0x34`/`0x74` | wall-jump apex window: if T+0x28 <= vy <= T+0x34 then vy = T+0x74 (`020BFBD4`, `020BFD6C`); all three must be halved | sweep of jump rhythms + watchpoint |
 | T+`0x78` (`0213426C`) | vy of the second chained wall jump (first one: T+0x8C) | watchpoint on vy |
-| `0x022A60CC` / `0x022A60C0` | hero action state (15 jump, 30 shoot web, 31 zip, 10 wall run, 8 wall crawl, 7 climb over) / its step counter | watchpoint |
+| `0x022A60CC` / `0x022A60C0` | hero action state (15 jump, 30 shoot web, 31 zip, 10 wall run, 8 wall crawl, 7 climb over, 53 dodge) / its step counter | watchpoint |
 | `0x02073098` | generic "move position smoothly over n steps" (n = 5th arg, byte render+0x2F0, stepped by `0x02071338`); caves double n for every caller | climb over the edge |
 | `0x020B1F40` | per-state gravity switch (vtable+0x64 of the hero physics object); wall run uses T+0x278 | integrator `0x0207069C` |
 | path object (class `0x02075718`) | scripted camera track; node duration +0x1C decremented at `02075A8C` (now on even steps) | counter search |

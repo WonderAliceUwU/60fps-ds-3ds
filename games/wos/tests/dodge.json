@@ -1,0 +1,30 @@
+{
+ "description": "dodge (R) standing in the tutorial (action state 53). Check 'count dodge_steps' (state-53 handler runs): the patch must be 2x the original (9 -> 18). Before the 020B5958/020B5A48 fix it was 9 = dodge at double speed. Watching the state itself shows a 1-step sampling lag of the patch at both ends",
+ "state": "states/nav.dst",
+ "frames": 60,
+ "inputs": [
+  [
+   3,
+   2,
+   "R"
+  ]
+ ],
+ "watch": {
+  "x": [
+   "022A4EA0",
+   "s32"
+  ]
+ },
+ "relative": [
+  "x"
+ ],
+ "count": {
+  "limiter": "020067BC",
+  "dodge_steps": "020B5950"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 1,
+ "screenshots": []
+}
