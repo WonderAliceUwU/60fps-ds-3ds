@@ -147,7 +147,7 @@ over the edge) and `tests/webzip_up.json` (short jump, hold UP+A: web zip to the
 Hero action state = component `0x022A60B8` +0x14 (`0x022A60CC`), its step counter +8.
 States: 15 jump, 30 shoot web, 31 zip, 10 wall run, 8 wall crawl, 7 climb over the edge.
 - Zip speed: T+0x64 (`02134258`, 0x5000, rotated to the web direction at `0x020C1DA4`) -> 0x2800.
-- Web target search (state 30): done when the counter passes `020C7524 cmp #2` -> 5, and state 30
+- Web target search (state 30): done when the counter passes `020C7524 cmp #2` -> 7 (round 4, see below), and state 30
   gives up after `020B7B68 cmp #4` -> 9 (both together, or the search never runs). Bit 0 of
   component+0x64 = target found.
 - Wall run start: vy = |zip speed|/2 clamped to [T+0x18, T+0xC] (`0x020BF1D8`): `0213420C`
@@ -156,11 +156,27 @@ States: 15 jump, 30 shoot web, 31 zip, 10 wall run, 8 wall crawl, 7 climb over t
   case `0x020B2024` reads T+0x278 (`0213446C`, 0x199) -> 0x66 (acceleration /4).
 - Wall run duration: handler `0x020BAEF8` ends it when the counter passes 4: `020BAF04`,
   `020BAF38`, `020BAF50`, `020BAFC8` cmp #4 -> #9.
-Left: the zip starts ~1 step early and the vertical zip arrives ~2 steps early (the original
-slows down on its last step); the wall run ends a little below the edge and crawls ~2 steps
-before climbing over (top reached 2 steps later than the original); the climb over the edge
-(state 7, 4 steps of 0x3800/4 in x) still runs in 4 patch steps: its interpolation was not found
-(not the counter +8, not hero+0x20).
+Round 3 left a few offsets: the zip started ~1 step early, the wall run ended below the edge and
+crawled, and the climb over the edge ran 2x fast. All fixed in round 4.
+
+## Round 4 (wall run follow-up)
+- **Climb over the edge 2x fast.** Not velocity: the hero position gets an offset (render object
+  `[hero+0x30]` = `0x022A4E5C`, +0x2E0/+0x2E4) that `0x02071338` moves towards a target by
+  (target - offset) / n each step, with n = signed byte +0x2F0 counting down. n is set by the
+  generic "smooth position over n steps" routine `0x02073098` (5th argument, read as
+  `ldrsb [sp,#0x68]` at `0x0207325C` and `0x02073278`). Hero callers: `0x020BF240` (snap onto the
+  wall when the run starts), `0x020BE524` (climb over the edge), `0x020BE978` (yoyo), all n = 4.
+  Caves `02370860` / `02370870` return n*2 in both places: n is doubled for every caller.
+- **Wall run ended too early and crawled.** The run handler `0x020BACA8` (state 10) ends the run
+  with state 8 (crawl) when hero vy < T+0x20 (`02134214`, 0x1800, compare at `0x020BB118`). vy is
+  halved, so the threshold was hit at half the speed: now 0xC00 (only reader seen).
+- **Zip one step early.** In the original the target search (step 9), the transition handler
+  (step 10) and the state change (step 11) each cost one step; in the patch each costs half.
+  The search now waits one extra full step (`020C7524 cmp #7`): the vertical zip matches the
+  original step by step (snap to the ceiling at step 20 in both) and the wall run is 0.5 step late.
+  Side effect: if the first search misses, the patch retries for 1 step before the state-30 timeout
+  (`020B7B68 cmp #9`) instead of 2.
+Tests: `webzip_up` 7.6 % (default tolerance again), `wallrun` 13.5 % / 10.6 %.
 
 ## Helper scripts (games/wos/notes/)
 - `melon_import.py`: melonDS state -> clean DeSmuME bench state (see above).

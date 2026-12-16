@@ -1,5 +1,5 @@
 {
- "description": "web zip up (player state 3 of round 3): short jump (B 2 steps), then hold UP+A: Spider-Man shoots a web upward and travels along it; watch hero x, y. The patch starts the zip ~1 step early and arrives ~2 steps early (the original slows down on the last step), so tolerance 0.2",
+ "description": "web zip up (player state 3 of round 3): short jump (B 2 steps), then hold UP+A: Spider-Man shoots a web upward and travels along it; watch hero x, y",
  "state": "states/wallrun.dst",
  "frames": 240,
  "inputs": [
@@ -35,6 +35,5 @@
  "axis": "steps",
  "inputs_in_steps": true,
  "every": 6,
- "screenshots": [],
- "tolerance": 0.2
+ "screenshots": []
 }
