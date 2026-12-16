@@ -9,3 +9,4 @@ cheats/*.before-pull
 cheats/master.xml
 *.st
 *.st.xz
+local/
