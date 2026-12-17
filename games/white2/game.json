@@ -1,0 +1,9 @@
+{
+  "name": "Pokemon - White Version 2",
+  "rom": "roms/Pokemon - White Version 2.nds",
+  "gameid": "IRDO 012AF769",
+  "folder": "60 FPS",
+  "status": "wip",
+  "summary": "Work in progress: porting Pokemon Black's smooth 60 fps overworld (no codes yet).",
+  "completion": 5
+}
