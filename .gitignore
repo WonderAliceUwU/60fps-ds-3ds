@@ -10,3 +10,4 @@ cheats/master.xml
 *.st
 *.st.xz
 local/
+.DS_Store
