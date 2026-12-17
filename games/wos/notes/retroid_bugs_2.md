@@ -19,6 +19,7 @@ ARM9 would block forever on the first sound. The bench runs without sound; game 
 | `symwall.dst` | ml1 | `0x022A4D58` (x +0x148, y +0x14C, vx +0x18, vy +0x1C) | against the symbiote wall |
 | `yoyo.dst` | ml2 | `0x022A4D58` | hanging point for the yoyo |
 | `crate.dst` | ml3 | `0x022A1210` (black suit level; +0x148 is NOT x here) | in front of a crate (X picks up / throws) |
+| `symfloor.dst` | ml1 of 2026-12-17 | `0x022A20D0` | symbiote floor (round 6) |
 | `enemyjump.dst` | ml4 | `0x022A1210` (enemy `0x022AE684`) | an enemy chasing the hero; it jumps too high |
 
 Caveats: frame 0 of a converted state still shows the base state's VRAM (one frame), the bottom
@@ -183,6 +184,19 @@ The dodge is action state 53 (0x35), handler `0x020B5774`. It stays in the state
 +8 is <= 8 (`020B5A48 cmp r1,#8`) and allows cancelling once it passes 8 (`020B5958 cmp r0,#8`).
 Both -> 17: the dodge lasts 9 steps (steps 4-12) as in the original; before, 4.5. Test
 `tests/dodge.json` (count `dodge_steps`: original 9, patch 18). L did nothing in the tutorial state.
+
+## Round 6: symbiote floor (run, slide, jump): FIXED
+State `symfloor.dst` (ml1 of 2026-12-17: the whole floor is symbiote; hero `0x022A20D0`, x
+`0x022A2218`, y `0x022A221C`, vx `0x022A20E8`, vy `0x022A20EC`, action state `0x022A3444`).
+melonDS saved it while the OS idle thread ran (`0x020FFA28`, stack in main RAM): the plain
+transplant crashed at the next thread switch. `melon_import.py` now detects a stack outside DTCM
+and resumes with the melonDS ARM9 registers.
+- Running: on slippery surfaces (`0x0206074C` true) the ramp step is multiplied by T+0x2C
+  (`02134220`, 0x800 = x0.5, at `0x020C9B10`) before cave CA halves it. The table had it halved to
+  0x400 as if it were a speed: acceleration and braking were /8 instead of /4 (Spider-Man took
+  twice as long to speed up and slid twice as far). Back to 0x800 (only reader).
+- Jump from the floor: impulse, gravity and arc already matched (peak +3.5 %).
+Tests `tests/symfloor_run.json` (1.2 %) and `tests/symfloor_jump.json` (x 1.8 %, y 10.2 %).
 
 ## Helper scripts (games/wos/notes/)
 - `melon_import.py`: melonDS state -> clean DeSmuME bench state (see above).

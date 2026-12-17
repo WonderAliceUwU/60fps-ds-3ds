@@ -1,0 +1,39 @@
+{
+ "description": "symbiote floor (player state, round 6): run right, jump while running (B held 6 steps), keep running; watch hero x, y",
+ "state": "states/symfloor.dst",
+ "frames": 140,
+ "inputs": [
+  [
+   3,
+   45,
+   "RIGHT"
+  ],
+  [
+   22,
+   6,
+   "B"
+  ]
+ ],
+ "watch": {
+  "x": [
+   "022A2218",
+   "s32"
+  ],
+  "y": [
+   "022A221C",
+   "s32"
+  ]
+ },
+ "relative": [
+  "x",
+  "y"
+ ],
+ "count": {
+  "limiter": "020067BC"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 4,
+ "screenshots": []
+}

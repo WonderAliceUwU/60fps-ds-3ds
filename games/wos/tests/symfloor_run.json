@@ -1,0 +1,39 @@
+{
+ "description": "symbiote floor (player state, round 6): run right 30 steps, release and slide, run left, turn right. The slippery-floor ramp multiplier T+0x2C (0x800) had been halved as if it were a speed: acceleration was /8",
+ "state": "states/symfloor.dst",
+ "frames": 200,
+ "inputs": [
+  [
+   3,
+   30,
+   "RIGHT"
+  ],
+  [
+   45,
+   25,
+   "LEFT"
+  ],
+  [
+   70,
+   12,
+   "RIGHT"
+  ]
+ ],
+ "watch": {
+  "x": [
+   "022A2218",
+   "s32"
+  ]
+ },
+ "relative": [
+  "x"
+ ],
+ "count": {
+  "limiter": "020067BC"
+ },
+ "counter": "02296248",
+ "axis": "steps",
+ "inputs_in_steps": true,
+ "every": 4,
+ "screenshots": []
+}

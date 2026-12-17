@@ -28,6 +28,9 @@ Mac workshop.
   The web zip and the wall run now match the original within half a step. Pending Retroid check.
 - 2026-12-17 (round 5, 253 codes, 15 parts): dodge (R, action state 53) ran 2x: its two counter limits
   (`020B5958`, `020B5A48`, cmp #8) -> 17.
+- 2026-12-17 (round 6): symbiote floor. The slippery-surface ramp multiplier T+0x2C (`02134220`) had
+  been halved like a speed: back to 0x800. Jump already matched. `melon_import.py` handles states
+  saved in the OS idle thread.
 
 ## States
 | State | What it is |
@@ -35,6 +38,7 @@ Mac workshop.
 | `title.dst` | title screen (made by script) |
 | `nav.dst` | start of the tutorial ("Press + to move"), full health (made by script) |
 | `ceiling.dst`, `yoyodone.dst`, `wallrun.dst` | the player's melonDS states 1-3 of round 3 (on the ceiling before the yoyo, yoyo done, in front of a wall) |
+| `symfloor.dst` | the player's melonDS state of round 6 (whole floor is symbiote; hero `0x022A20D0`) |
 | `intro.dst` | right after the opening comic, Spider-Man about to drop on his web (made by script from `title.dst`) |
 | `yoyo_ground.dst` | `yoyo.dst` after dropping to the ground (made by script) |
 | `symwall.dst`, `yoyo.dst`, `crate.dst`, `enemyjump.dst` | the player's melonDS states 1-4 of 2026-12-16 converted with `notes/melon_import.py` (cheats-off RAM, no sound). See `notes/retroid_bugs_2.md` |
@@ -95,6 +99,10 @@ States 1, 2, 7, 9 and 10 from the history were DeSmuME-on-Windows states and are
 10. **Not every move is velocity.** Scripted moves (climb over the edge, snap to a wall) add a
     per-step offset to the render position; watch the position components summed at `0x020743A4`
     to see which one moves, then watch that field.
+
+11. **Not every table value is a speed.** T+0x2C is a dimensionless multiplier (x0.5 on slippery
+    floors): halving it made the floor ramp /8. Check how a table value is used (multiply + `lsr #12`)
+    before scaling it.
 
 ## To do
 - See section 6 of `notes/windows_history.md`.

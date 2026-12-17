@@ -9,7 +9,8 @@ patches, caves, physics table) gets the base state's value back, so the result i
 state. Then: an in-flight geometry DMA is marked done and the sound-reply read is stubbed (the
 ARM7 sound driver does not survive the transplant): the bench state runs without sound.
 melonDS layout (v13): main RAM at file offset 0x24; CP15 section = header, 3 words, ITCM 32K,
-DTCM 16K. Experimental: --all (copy up to 0x02400000), --arm7 (also ARM7 WRAM), --raw (no fixes).
+DTCM 16K. If melonDS saved while another thread ran (sp outside DTCM), the ARM9 registers are
+taken from the melonDS state too (forced with --regs). Experimental: --all (copy up to 0x02400000), --arm7 (also ARM7 WRAM), --raw (no fixes).
 """
 import os
 import struct
@@ -62,6 +63,18 @@ def hook(e):
                     [0xE59F0014, 0xE5901004, 0xE590201C, 0xE3520000, 0xC0811002, 0xE1A00001,
                      0xE12FFF1E, 0x0214C2C0]):
         e.write(a, v)
+    # If melonDS saved while the OS idle thread was running (main thread blocked, e.g. waiting
+    # for VBlank; its stack is then in main RAM, not DTCM), the RAM says "current thread = idle":
+    # resuming on the base state's main thread crashes at the next thread switch. Resume where
+    # melonDS was instead: ARM9 r0-r14 and pc from its ARM9 section (melonDS pc = address + 8).
+    i9 = d.find(b"ARM9")
+    w = struct.unpack_from("<22I", d, i9 + 4)
+    if (w[18] & 0xFFFFC000) != dtcm_base or "--regs" in sys.argv:
+        r = e.mem.register_arm9
+        for k in range(15):
+            setattr(r, "r%d" % k, w[5 + k])
+        r.pc = w[20] - 4
+        print("melonDS saved outside the main thread: resuming at", hex(w[20] - 8))
     if "--raw" in sys.argv:
         return
     # A melonDS state can be saved while an async geometry DMA is in flight. Its completion IRQ
