@@ -14,8 +14,10 @@ field interpolation cave (`games/black/caves/field.s`) and its codes.
   Map object buffer is at **MMDLSYS+0x1C** (Black +0x18), stride 0x100, xyz +0x44 (player slot 0,
   x at 0x0223DA28 in state 1). Camera load 0x0204A664 is **Thumb** (call 0x0204A665: calling it as
   ARM hung the game). Guard word 0x02005168 = F000F963.
+  `notes/roam.py` (640 frames around the house: stairs warp to the ground floor and the mom's talk
+  event): 320 logic steps and the same final x/z in both versions, no hang.
   Delivered to the Retroid (master.xml push). **Not checked yet:** battles (field -> battle overlay
-  swap; table words conditioned like Black), stairs/warps, bike, heavy cities (budget), cutscenes,
+  swap; table words conditioned like Black; no Pokemon yet in state 1), bike, heavy cities (budget), cutscenes,
   and whether 0x023DE000-0x023DFFFF stays free everywhere (zero in state 1). Next: Black's tests
   (encounter, stairs, bike) need White 2 states.
 - **2026-12-17, session 1b: new game started from boot** (`notes/drive.py boot ...`, player "AAAA").
@@ -72,6 +74,10 @@ Black's prologue chain (0x02189084, 0x021897DC) did not match cleanly: look for 
 table at fm+0x12C from 0x02180114's callees.
 
 ## Lessons for this game
+2. Check each called function's mode in the new game: Black's camera load is ARM, White 2's is Thumb
+   (`bl` from Thumb = Thumb target). Calling it as ARM hung the game on the first extra draw.
+3. When a function's bytes don't match, find it with a write watchpoint on what it writes (setter:
+   player x copies while walking, writer pc in seconds).
 1. Field code ports from Black by masked signatures: same functions, overlay ov036 instead of ov021.
    Static matching fails for arm9 functions in the compressed part of arm9: take their addresses from
    the BL targets of matched overlay functions, or from the running game.
