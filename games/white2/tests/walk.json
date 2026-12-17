@@ -1,0 +1,10 @@
+{
+ "description": "walk left 2 tiles then right in the bedroom (player map object x, fx32, 1 tile = 0x10000); logic steps counted at the field logic",
+ "state": "states/1.dst",
+ "watch": {"x": ["0223DA28", "s32"]},
+ "relative": ["x"],
+ "count": {"steps": "0217FFA4"},
+ "every": 8,
+ "frames": 110,
+ "inputs": [[2, 40, "LEFT"], [50, 40, "RIGHT"]]
+}

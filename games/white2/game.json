@@ -4,6 +4,6 @@
   "gameid": "IRDO 012AF769",
   "folder": "60 FPS",
   "status": "wip",
-  "summary": "Work in progress: porting Pokemon Black's smooth 60 fps overworld (no codes yet).",
-  "completion": 5
+  "summary": "Smooth 60 fps overworld (camera and characters interpolated; game speed unchanged). Port of the Pokemon Black patch.",
+  "completion": 35
 }

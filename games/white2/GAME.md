@@ -4,6 +4,36 @@ Game ID `IRDO 012AF769`. Same engine as Pokemon Black (`games/black/`): the plan
 field interpolation cave (`games/black/caves/field.s`) and its codes.
 
 ## Current status
+- **2026-12-17, session 1c: smooth overworld ported and working in the bench.** `caves/field.s` is
+  Black's cave with White 2 addresses (built by `notes/build.py`), codes in `codes.txt`.
+  Measured from state 1: walking 48 logic steps in both versions, same final x, extra draw on every
+  logic step, picture changes 60/96 frames vs 36/96 (`notes/smoke.py`). `tests/walk.json` OK (55/55
+  steps, same distance). `notes/visual.py` (idle: every patched frame is an original picture) OK.
+  Render item setter found with a write watchpoint: **0x0204EA54, Thumb** (same body as Black's ARM
+  0x0204F638); hooked by the cave with a 12-byte trampoline (bx pc / nop / ldr pc,[pc,#-4] / set_hook).
+  Map object buffer is at **MMDLSYS+0x1C** (Black +0x18), stride 0x100, xyz +0x44 (player slot 0,
+  x at 0x0223DA28 in state 1). Camera load 0x0204A664 is **Thumb** (call 0x0204A665: calling it as
+  ARM hung the game). Guard word 0x02005168 = F000F963.
+  Delivered to the Retroid (master.xml push). **Not checked yet:** battles (field -> battle overlay
+  swap; table words conditioned like Black), stairs/warps, bike, heavy cities (budget), cutscenes,
+  and whether 0x023DE000-0x023DFFFF stays free everywhere (zero in state 1). Next: Black's tests
+  (encounter, stairs, bike) need White 2 states.
+- **2026-12-17, session 1b: new game started from boot** (`notes/drive.py boot ...`, player "AAAA").
+  `states/1.dst`: player's bedroom in Aspertia, free control (LEFT walks), cheats off.
+  Confirmed in the running game: field logic 0x0217FFA4 / draw 0x0218015C alternate every frame (30 Hz
+  each), table words 0x021CA020/24 hold 0x0217FFA5 / 0x0218015D.
+  Fieldmap (r1 of logic/draw, 0x02263320 in state 1) offsets vs Black: MMDLSYS **+0x40** (Black +0x38),
+  G3D camera **+0xB4** (+0xA4), map anim system **+0x50** (+0x48), per-frame updater +0x28 (same),
+  prologue mode **+0x13C** (+0x12C), events struct [arg0+0x1C] with gate byte **+0x1CE** (+0x1C8).
+  Seq/parity bytes not found in fm+0..0x200 (not needed: the cave hooks through the table).
+  Functions: event gate clear 0x0201744C (Black 0x020129F0), end of logic 0x02180114 calls prologue
+  0x02180910 (Black 0x02189084) -> table **0x021C9F28**[fm+0x13C], entry 0 = **0x021810BD** (Black
+  0x021897DD), which loads the camera with **0x0204A664** (Black 0x02048AD0). Main loop word at
+  0x020051A0 = 0xED1CF074 (`blx 0x02079BDC`, OS_WaitIrq). Map anim advance 0x021844E4 (reads [+0x50],
+  guard +0x1C to check), draw-only part 0x021879AC.
+  Render item setter (Black 0x0204F638) NOT found: Black's byte pattern is not in White 2 arm9.
+  Find it with a write watchpoint on the player's render item position, or from the player update
+  (candidate ov036 0x021964B4).
 - **2026-12-17, session 1 (stopped early: weekly quota).** No codes yet, no savestates yet.
 - Static port map done with `notes/sig.py` (masked Thumb signatures of Black's functions searched in the
   extracted White 2 binaries, `tools/rom.py extract`) and `notes/sdis.py` (static disassembly).
