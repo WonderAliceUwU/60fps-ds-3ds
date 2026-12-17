@@ -4,6 +4,14 @@ Game ID `IRDO 012AF769`. Same engine as Pokemon Black (`games/black/`): the plan
 field interpolation cave (`games/black/caves/field.s`) and its codes.
 
 ## Current status
+- **2026-12-17, session 1d (stopped at 97% weekly quota): story progress toward the first battle.**
+  States (cheats off): 1 bedroom; **2 Aspertia outside the player's house** (after mom's talk, free
+  control); **3 Aspertia north road, below the gate to Route 19** (after the Hugh scene, rival named
+  "HughAAA"; an NPC blocks the gate). The starter is given at the Aspertia lookout (Bianca): not found
+  yet. From state 2 the route used: LEFT:48 UP:240, A x30, A x40 (Hugh scene), RIGHT:16 UP:300,
+  RIGHT:96 UP:300, RIGHT:64 UP:800 = state 3. Next: find the lookout (try the hill with the lamp post
+  north-west of the main road), get the starter, then test field -> battle (Black `tests/encounter.json`
+  analogue, watching the table words 0x021CA020/24 and 0x021C9F28 inside the battle overlay).
 - **2026-12-17, session 1c: smooth overworld ported and working in the bench.** `caves/field.s` is
   Black's cave with White 2 addresses (built by `notes/build.py`), codes in `codes.txt`.
   Measured from state 1: walking 48 logic steps in both versions, same final x, extra draw on every
